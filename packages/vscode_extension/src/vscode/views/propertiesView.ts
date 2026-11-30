@@ -20,6 +20,7 @@ type FromWebview =
   | { type: 'requestIcons'; className: 'Icons' | 'CupertinoIcons' }
   | { type: 'requestAssets' }
   | { type: 'eventAction'; event: string }
+  | { type: 'convert' }
   | { type: 'command'; command: string };
 
 /**
@@ -190,6 +191,9 @@ export class PropertiesViewProvider implements vscode.WebviewViewProvider {
           });
           break;
         }
+        case 'convert':
+          await vscode.commands.executeCommand('flutterDesigner.convertWidget');
+          break;
         case 'eventAction':
           await this.pickEventAction(session, message.event);
           break;
@@ -218,7 +222,8 @@ export class PropertiesViewProvider implements vscode.WebviewViewProvider {
   private async pickEventAction(session: DesignSession, event: string): Promise<void> {
     const choice = await vscode.window.showQuickPick(
       [
-        { label: '$(arrow-right) Navigate to…', id: 'navigate', description: 'Navigator.push(MaterialPageRoute(…))' },
+        { label: '$(arrow-right) Navigate to widget…', id: 'navigate', description: 'Navigator.push(MaterialPageRoute(…))' },
+        { label: '$(link) Navigate to route…', id: 'route', description: "pushNamed('/x') or go_router context.go('/x')" },
         { label: '$(comment) Show SnackBar', id: 'snackbar', description: 'ScaffoldMessenger.showSnackBar' },
         { label: '$(window) Show dialog', id: 'dialog', description: 'showDialog(AlertDialog)' },
         { label: '$(arrow-left) Go back', id: 'pop', description: 'Navigator.pop()' },
@@ -229,6 +234,24 @@ export class PropertiesViewProvider implements vscode.WebviewViewProvider {
     if (!choice) return;
     if (choice.id === 'method') {
       await session.createEventHandler(event);
+      return;
+    }
+    if (choice.id === 'route') {
+      const { routes, usesGoRouter } = await session.engine.routes();
+      const items = routes.map((r) => ({
+        label: r.path,
+        description: r.kind === 'goRouter' ? `go_router${r.name ? ` (${r.name})` : ''}` : 'named route',
+        detail: `${r.file}:${r.line}`,
+        route: r,
+      }));
+      const picked = await vscode.window.showQuickPick([...items, { label: '$(edit) Other route…', description: '', detail: '', route: undefined }], {
+        title: routes.length ? 'Routes declared by the app' : 'No routes found — type one',
+      });
+      if (!picked) return;
+      const path = picked.route?.path ?? (await vscode.window.showInputBox({ prompt: 'Route path', value: '/' }));
+      if (!path) return;
+      const goRouter = picked.route ? picked.route.kind === 'goRouter' : usesGoRouter;
+      await session.setEventAction(event, goRouter ? { kind: 'goRoute', route: path } : { kind: 'navigateNamed', route: path });
       return;
     }
     const action: Record<string, unknown> = { kind: choice.id };

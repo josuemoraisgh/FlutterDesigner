@@ -1,0 +1,4 @@
+widgets:
+  - class: PedidoTile
+    designTimeData:
+      pedido: "const Pedido('P-001')"

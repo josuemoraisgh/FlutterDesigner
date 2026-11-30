@@ -206,7 +206,7 @@ TextField(
     final Map<String, Object?> result = await f.engine.generatePreviews();
     expect(result['count'], greaterThan(50));
     expect(result['ids'], containsAll(<String>['sdk:Text', 'sdk:ElevatedButton', 'project:ClienteCard']));
-    expect(result['ids'], isNot(contains('project:PedidoTile')), reason: 'needs user input');
+    expect(result['ids'], contains('project:PedidoTile'), reason: 'required input covered by designTimeData');
     final String content = File(result['path']! as String).readAsStringSync();
     expect(content, contains("'sdk:Expanded': () => p"));
     expect(content, contains('designerPreviewHost'));

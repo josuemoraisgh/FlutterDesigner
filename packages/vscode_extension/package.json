@@ -256,6 +256,12 @@
         "title": "Show App Theme",
         "category": "Flutter Designer",
         "icon": "$(symbol-color)"
+      },
+      {
+        "command": "flutterDesigner.convertWidget",
+        "title": "Convert Widget to…",
+        "category": "Flutter Designer",
+        "icon": "$(arrow-swap)"
       }
     ],
     "menus": {
@@ -391,6 +397,11 @@
           "command": "flutterDesigner.extractWidget",
           "when": "view == flutterDesigner.widgetTree && viewItem =~ /designNode/",
           "group": "2_structure@4"
+        },
+        {
+          "command": "flutterDesigner.convertWidget",
+          "when": "view == flutterDesigner.widgetTree && viewItem =~ /designNode/",
+          "group": "2_structure@5"
         }
       ],
       "editor/context": [

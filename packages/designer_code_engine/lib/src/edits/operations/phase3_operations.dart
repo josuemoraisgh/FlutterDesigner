@@ -118,6 +118,16 @@ class SetEventActionOperation extends EditOperation {
             'actions: [${m('TextButton')}(onPressed: () => ${w('Navigator')}.of(context).pop(), child: const ${text(null, 'OK')})]))';
       case 'pop':
         return '${w('Navigator')}.of(context).pop()';
+      case 'navigateNamed':
+        final Object? route = action['route'];
+        if (route is! String || route.isEmpty) throw EngineException('invalidAction', 'navigateNamed needs a route');
+        return '${w('Navigator')}.of(context).pushNamed(${dartString(route)})';
+      case 'goRoute':
+        final Object? route = action['route'];
+        if (route is! String || route.isEmpty) throw EngineException('invalidAction', 'goRoute needs a route');
+        // The go/push extension methods on BuildContext come from go_router.
+        names.qualify('GoRouter', importId: 'package:go_router/go_router.dart');
+        return 'context.${action['method'] == 'push' ? 'push' : 'go'}(${dartString(route)})';
     }
     throw EngineException('invalidAction', 'Unknown action ${action['kind']}');
   }

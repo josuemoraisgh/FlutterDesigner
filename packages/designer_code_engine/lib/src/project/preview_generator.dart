@@ -45,7 +45,7 @@ class PreviewGenerator {
   Future<Map<String, Object?>> generate({bool write = true}) async {
     final List<WidgetDefinition> candidates = <WidgetDefinition>[
       for (final WidgetDefinition d in await registry.all())
-        if (d.template != null && d.requiredInputs.isEmpty) d,
+        if (d.previewTemplate != null) d,
     ]..sort((WidgetDefinition a, WidgetDefinition b) => a.id.compareTo(b.id));
 
     List<WidgetDefinition> included = candidates;
@@ -110,8 +110,8 @@ class PreviewGenerator {
     final Map<String, (int, int)> ranges = <String, (int, int)>{};
     final List<(String, int, int)> relative = <(String, int, int)>[];
     for (final WidgetDefinition d in definitions) {
-      String body = TemplateRenderer.render(d.template!, names, defaultImportId: d.importId);
-      if (d.constCapable && !nonConst.contains(d.id)) body = 'const $body';
+      String body = TemplateRenderer.render(d.previewTemplate!, names, defaultImportId: d.importId);
+      if (d.constCapable && d.requiredInputs.isEmpty && !nonConst.contains(d.id)) body = 'const $body';
       final String? host = _hosts[d.className];
       if (host != null) {
         body = '${names.qualify(host, importId: 'flutter:widgets')}(children: <${names.qualify('Widget', importId: 'flutter:widgets')}>[$body])';

@@ -142,6 +142,8 @@ class PackageWidgetProvider implements WidgetProvider {
 ///     description: Cartesian chart
 ///     important: [series, primaryXAxis]
 ///     hidden: [key]
+///     designTimeData:            # previews + suggestions for required inputs
+///       series: "const <CartesianSeries>[]"
 /// ```
 abstract final class DesignerMetadataFile {
   static const String fileName = 'flutter_designer.yaml';
@@ -171,7 +173,9 @@ abstract final class DesignerMetadataFile {
           source: package == null ? WidgetSource.project : WidgetSource.package,
           importId: importId,
           package: package,
-          template: (entry['template'] as String?) ?? '@{$className}()',
+          // Packages: default to a no-argument call; project overrides keep
+          // the analyzer-generated template unless one is declared.
+          template: (entry['template'] as String?) ?? (package == null ? null : '@{$className}()'),
           constCapable: entry['const'] == true,
           wrapTemplate: entry['wrap'] as String?,
           defaultSlot: entry['defaultSlot'] as String?,
@@ -179,6 +183,10 @@ abstract final class DesignerMetadataFile {
           description: entry['description'] as String?,
           importantProperties: list('important'),
           hiddenProperties: list('hidden'),
+          designTimeArguments: <String, String>{
+            if (entry['designTimeData'] is YamlMap)
+              for (final MapEntry<dynamic, dynamic> e in (entry['designTimeData'] as YamlMap).entries) '${e.key}': '${e.value}',
+          },
         ),
       );
     }

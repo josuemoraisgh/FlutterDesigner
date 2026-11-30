@@ -48,9 +48,9 @@ export class VsCodeInteraction implements UserInteraction {
     return picked?.id;
   }
 
-  input(prompt: string, placeholder?: string): Promise<string | undefined> {
+  input(prompt: string, placeholder?: string, value?: string): Promise<string | undefined> {
     return Promise.resolve(
-      vscode.window.showInputBox({ title: 'Flutter Designer', prompt, placeHolder: placeholder, ignoreFocusOut: true }),
+      vscode.window.showInputBox({ title: 'Flutter Designer', prompt, placeHolder: placeholder, value, ignoreFocusOut: true }),
     );
   }
 

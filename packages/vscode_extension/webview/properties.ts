@@ -541,6 +541,7 @@ function render(): void {
         node.instances > 1 ? el('span', { className: 'badge generated' }, `${node.instances} instances`) : null,
         d?.node.isConst ? el('span', { className: 'badge' }, 'const') : null,
         node.size ? el('span', { className: 'muted small' }, `${Math.round(node.size[0])} × ${Math.round(node.size[1])}`) : null,
+        d?.node.conversions?.length ? el('button', { className: 'icon', title: `Convert to ${d.node.conversions.join(', ')}`, onclick: () => send({ type: 'convert' }) }, '⇄') : null,
       ),
       node.ancestors?.length ? el('div', { className: 'crumbs' }, [...node.ancestors].slice(0, 4).reverse().map((a: Json) => a.type).concat(node.type).join(' › ')) : null,
       shot && shot.id === node.id && shot.png ? el('div', { className: 'preview' }, el('img', { src: `data:image/png;base64,${shot.png}`, alt: `${node.type} preview` })) : null,

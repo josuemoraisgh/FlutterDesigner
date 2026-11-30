@@ -56,6 +56,7 @@ class EngineApi {
       ..register('generateEntrypoint', (Map<String, Object?> p) =>
           _requireEngine.generateEntrypoint(target: (p['target'] as String?) ?? 'lib/main.dart'))
       ..register('generatePreviews', (_) => _requireEngine.generatePreviews())
+      ..register('routes', (_) async => _requireEngine.routes())
       ..register('filesChanged', (Map<String, Object?> p) async {
         await _requireEngine.filesChanged(<String>[for (final Object? f in (p['files'] as List<Object?>? ?? const <Object?>[])) '$f']);
         return null;

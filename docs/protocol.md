@@ -80,7 +80,8 @@ processadas em ordem. Erros: `error.data = {code, message, data?}`.
 | `wrappers` | — | definições com template de wrap |
 | `icons` | `className: Icons\|CupertinoIcons` | `[{name, codePoint, fontFamily, fontPackage}]` (avaliação de constantes) |
 | `copyWidget` | `file, content?, target` | `{source, imports: [{uri, prefix?}], className}` |
-| `generatePreviews` | — | `{path, count, ids, dropped}` (gera e valida `palette_previews.dart`) |
+| `generatePreviews` | — | `{path, count, ids, dropped, problems}` (gera e valida `palette_previews.dart`) |
+| `routes` | — | `{routes: [{kind: named\|goRouter, path, name?, file, line}], usesGoRouter}` |
 | `projectInfo` | — | pubspec, assets, fontes, dependências |
 | `generateEntrypoint` | `target?` | `{path, relativePath, runtimeDependencyPresent}` |
 | `filesChanged` | `files[]` | — |
@@ -96,7 +97,8 @@ processadas em ordem. Erros: `error.data = {code, message, data?}`.
 | `setProperties` | `target, values: [{name, path?, value}], overwriteExpression?` (uma transação) |
 | `removeProperty` | `target, name, path?` |
 | `setPropertyMany` | `targets: [{line,column}], name, path?, value` (multi-seleção, uma transação) |
-| `setEventAction` | `target, name, action: {kind: navigate\|snackbar\|dialog\|pop, widget?, message?, title?}, strategy?` |
+| `setEventAction` | `target, name, action: {kind: navigate\|navigateNamed\|goRoute\|snackbar\|dialog\|pop, widget?, route?, message?, title?}, strategy?` |
+| `convertWidget` | `target, to` (`describeWidget.node.conversions` lista os destinos) |
 | `createEventHandler` | `target, name, methodName?` (cria método tipado ou extrai a closure existente) |
 | `insertWidget` | `parent, slot?, before?, after?, index?, widget:{definitionId}\|{source}, arguments?, strategy?, positioned?:{left,top}, imports?:[{uri,prefix?}]` |
 | `deleteWidget` | `target` |

@@ -58,6 +58,7 @@ class WidgetRegistry {
               importantProperties: override.importantProperties,
               hiddenProperties: override.hiddenProperties,
               requiredInputs: override.template != null ? const <RequiredInput>[] : null,
+              designTimeArguments: override.designTimeArguments.isEmpty ? null : override.designTimeArguments,
             );
     }
   }

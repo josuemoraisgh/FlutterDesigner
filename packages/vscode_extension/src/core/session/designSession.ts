@@ -430,6 +430,22 @@ export class DesignSession implements Disposable {
     return this.insertWidget(s.path, { parent: this.targetOf(s.node), slot, widget: { definitionId } });
   }
 
+  /** Design-time data suggestions (flutter_designer.yaml) for a palette entry. */
+  private async suggestionsFor(definitionId: string): Promise<Record<string, string>> {
+    try {
+      const definition = (await this.deps.engine.palette()).widgets.find((w) => w.id === definitionId);
+      return Object.fromEntries((definition?.requiredInputs ?? []).filter((i) => i.suggestion).map((i) => [i.name, i.suggestion!]));
+    } catch {
+      return {};
+    }
+  }
+
+  /** Converts the selection (Row↔Column, static↔animated, button kinds). */
+  convertSelected(to: string): Promise<EditOutcome> {
+    const s = this.requireSelection();
+    return this.applyEdit(s.path, 'convertWidget', { target: this.targetOf(s.node), to });
+  }
+
   /** Copies the selected widget's source and the imports it needs. */
   async copySelected(): Promise<CopiedWidget> {
     const s = this.requireSelection();
@@ -524,10 +540,16 @@ export class DesignSession implements Disposable {
           }
           case 'refused': {
             if (result.code === 'requiresInput' && Array.isArray(result.data?.data?.inputs ?? result.data?.inputs)) {
-              const inputs: { name: string; type: string }[] = result.data?.data?.inputs ?? result.data?.inputs;
+              const inputs: { name: string; type: string; suggestion?: string }[] = result.data?.data?.inputs ?? result.data?.inputs;
+              const definitionId: string | undefined = result.data?.data?.definitionId ?? result.data?.definitionId;
+              const suggestions = definitionId ? await this.suggestionsFor(definitionId) : {};
               const args: Record<string, string> = { ...((current.arguments as Record<string, string>) ?? {}) };
               for (const input of inputs) {
-                const value = await ui.input(`Dart expression for "${input.name}" (${input.type})`, input.type);
+                const value = await ui.input(
+                  `Dart expression for "${input.name}" (${input.type})`,
+                  input.type,
+                  suggestions[input.name],
+                );
                 if (!value) return { status: 'skipped', reason: 'Cancelled' };
                 args[input.name] = value;
               }

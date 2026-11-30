@@ -182,6 +182,16 @@ conforme o arquivo/projeto (Flutter 3.47+ separou Material/Cupertino em pacotes)
   depender de Material); o painel "Flutter Theme" mostra ColorScheme, TextTheme, M2/M3 e brilho, ao vivo.
 * Catálogo: flags `const` erradas (mascaradas pelo reparo de const) foram corrigidas e o teste agora
   exige que nenhum template precise de reparo.
+* **Converter widget** (§54/§63): tabela de conversões (dados) — `Row ↔ Column`, estático ↔ implicitamente
+  animado (`Container ↔ AnimatedContainer`, `Opacity`, `Padding`, `Align`, `Positioned`,
+  `DefaultTextStyle`; adiciona/remove `duration`/`curve`/`onEnd`) e tipos de botão. Só o nome do
+  construtor e os argumentos necessários mudam; o resto do texto fica intacto.
+* **Rotas** (§33): descoberta sintática de `MaterialApp/CupertinoApp/WidgetsApp(routes: {...})` e
+  `GoRoute(path:, name:)`; ações `navigateNamed` (`pushNamed`) e `goRoute` (`context.go`, importa
+  go_router — rejeitado com segurança se o pacote não existir).
+* **Design-time data** (§35): `designTimeData` no `flutter_designer.yaml` fornece expressões para
+  parâmetros obrigatórios — habilita o preview real e pré-preenche o prompt de inserção (nunca insere
+  sozinho). Nomes de tipo nas expressões são qualificados para a biblioteca do widget.
 
 ## 9. Runtime bridge, segurança e release
 
@@ -233,8 +243,8 @@ entradas da paleta sem tamanho visível (ex.: `Expanded(child: SizedBox())`) nã
   Widget (refactoring do Analysis Server), fonte de CupertinoIcons, engine AOT empacotado no VSIX
   (`npm run package`).
 * **Fase 3 (feito)**: viewport/DPR/escala de texto/brilho ao vivo, multi-seleção, ações de evento
-  (navegação, SnackBar, diálogo, pop), galeria `@Preview`, inspetor de tema.
+  (navegação por widget/rota nomeada/go_router, SnackBar, diálogo, pop), galeria `@Preview`, inspetor de
+  tema, converter widget (Row↔Column, animado, botões), design-time data.
 * **Fase 3 (restante)**: forçar M2/M3 e temas alternativos ao vivo (exige injeção abaixo do
-  `MaterialApp`), estados de widget (WidgetState), design-time data além de `@Preview`, navegação com
-  go_router/rotas nomeadas, adaptadores de state management, animações, plugins com codecs/operações
-  próprios, modo básico via Inspector.
+  `MaterialApp`), estados de widget (WidgetState), adaptadores de state management, editor de
+  animações explícitas, plugins com codecs/operações próprios, modo básico via Inspector.

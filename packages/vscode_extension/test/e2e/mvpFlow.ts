@@ -341,6 +341,23 @@ async function main(): Promise<void> {
     assert.equal(await session.undo(), true);
     assert.equal(fs.readFileSync(screen, 'utf8'), original);
 
+    step('Phase 3: convert the buttons Row into a Column (layout changes, arguments kept)');
+    const row = findNode('Row')!;
+    const salvarRowRect = (await details(findNode('ElevatedButton')!)).rect!;
+    const limparRowRect = (await details(findNode('TextButton')!)).rect!;
+    await session.select({ id: row.id });
+    await waitForEvent(session.onDidChangeSelection, (s) => s?.node.id === row.id && !!s.description, 15000, 'row');
+    assert.deepEqual(session.selection!.description!.node.conversions, ['Column']);
+    assert.equal((await session.convertSelected('Column')).status, 'applied');
+    assert.ok(fs.readFileSync(screen, 'utf8').includes('child: Column(\n') || /Column\(\s*mainAxisAlignment: MainAxisAlignment\.end/.test(fs.readFileSync(screen, 'utf8')));
+    await session.refreshTree();
+    const salvarColRect = (await details(findNode('ElevatedButton')!)).rect!;
+    console.log(`  Salvar: (${Math.round(salvarRowRect[0])},${Math.round(salvarRowRect[1])}) → (${Math.round(salvarColRect[0])},${Math.round(salvarColRect[1])})`);
+    assert.ok(salvarRowRect[1] === limparRowRect[1] && salvarColRect[1] > limparRowRect[1], 'now stacked vertically');
+    assert.equal(await session.undo(), true);
+    assert.equal(fs.readFileSync(screen, 'utf8'), original);
+    await session.refreshTree(); // undo recreated the elements (new ids)
+
     step('Back to RUN mode: the same button works normally');
     await session.setMode('run');
     const b2: NodeDetails = await details(findNode('ElevatedButton')!);

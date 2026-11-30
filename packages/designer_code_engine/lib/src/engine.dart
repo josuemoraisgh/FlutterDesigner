@@ -13,6 +13,7 @@ import 'edits/edit_transaction.dart';
 import 'edits/formatting.dart';
 import 'edits/name_qualifier.dart';
 import 'edits/operations/event_operations.dart';
+import 'edits/operations/convert_operation.dart';
 import 'edits/operations/phase3_operations.dart';
 import 'edits/operations/property_operations.dart';
 import 'edits/operations/structure_operations.dart';
@@ -25,6 +26,7 @@ import 'model/widget_describer.dart';
 import 'model/widget_node.dart';
 import 'project/entrypoint_generator.dart';
 import 'project/preview_generator.dart';
+import 'project/route_discovery.dart';
 import 'project/project_info.dart';
 import 'registry/providers.dart';
 import 'registry/widget_definition.dart';
@@ -71,6 +73,7 @@ class DesignerCodeEngine {
     CreateEventHandlerOperation(),
     SetPropertyManyOperation(),
     SetEventActionOperation(),
+    ConvertWidgetOperation(),
     InsertWidgetOperation(),
     DeleteWidgetOperation(),
     MoveWidgetOperation(),
@@ -232,6 +235,12 @@ class DesignerCodeEngine {
     }
     return _iconCache[className] = icons;
   }
+
+  /// Navigation targets declared by the app (named routes, go_router paths).
+  Map<String, Object?> routes() => <String, Object?>{
+    'routes': RouteDiscovery.discover(_project.root),
+    'usesGoRouter': _project.dependsOn('go_router'),
+  };
 
   /// Generates the palette previews (validated) and the designer entrypoint.
   Future<Map<String, Object?>> generateEntrypoint({String target = 'lib/main.dart'}) async {

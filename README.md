@@ -36,6 +36,8 @@ Validado ponta a ponta contra um app Windows real (Flutter 3.50.1 / Dart 3.14):
 | **Fase 3**: multi-seleção → `setPropertyMany` numa transação (um undo) | E2E + engine |
 | **Fase 3**: ações de evento (Navigate/SnackBar/Dialog/Pop) geradas como Dart | E2E + engine |
 | **Fase 3**: `@Preview` oficial na paleta; inspetor de tema ao vivo | engine + E2E |
+| **Fase 3**: converter `Row → Column` no app real (botões passam a empilhar); estático ↔ animado | E2E + engine |
+| **Fase 3**: rotas descobertas (`routes:`/`GoRoute`) → `pushNamed`; design-time data para previews | engine |
 
 Veja [docs/architecture.md](docs/architecture.md), [docs/protocol.md](docs/protocol.md), os [ADRs](docs/adr/) e [limitações conhecidas](docs/known-issues.md).
 

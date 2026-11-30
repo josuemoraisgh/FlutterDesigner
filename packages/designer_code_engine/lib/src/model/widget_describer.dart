@@ -6,6 +6,7 @@ import 'package:analyzer/dart/element/type.dart';
 import '../analysis/flutter_types.dart';
 import '../edits/text_edit.dart';
 import '../values/value_codec.dart';
+import '../edits/operations/convert_operation.dart';
 import 'argument_host.dart';
 import 'property_categories.dart';
 import 'widget_node.dart';
@@ -62,6 +63,7 @@ class WidgetDescriber {
         'isConst': node.isConst,
         'hasExplicitConst': node.hasExplicitConst,
         'documentation': Docs.summary(classElement?.documentationComment),
+        'conversions': node.namedConstructor == null ? WidgetConversions.targetsFor(node.className) : const <String>[],
       },
       'parent': _parent(link, unit),
       'properties': properties,

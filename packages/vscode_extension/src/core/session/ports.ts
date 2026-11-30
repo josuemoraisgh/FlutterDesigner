@@ -41,7 +41,7 @@ export interface Choice {
 /** User prompts and notifications needed by the session. */
 export interface UserInteraction {
   pick(message: string, options: Choice[]): Promise<string | undefined>;
-  input(prompt: string, placeholder?: string): Promise<string | undefined>;
+  input(prompt: string, placeholder?: string, value?: string): Promise<string | undefined>;
   info(message: string): void;
   error(message: string): void;
   openSource(location: { path: string; line: number; column: number }): Promise<void>;

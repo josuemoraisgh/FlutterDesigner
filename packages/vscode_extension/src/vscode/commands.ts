@@ -158,6 +158,14 @@ export function registerCommands(deps: {
     }),
     register('flutterDesigner.refreshPalette', () => palette.refresh()),
     register('flutterDesigner.viewport', () => pickViewport(requireSession())),
+    register('flutterDesigner.convertWidget', (node?: TreeNode) =>
+      withTarget(node, async (s) => {
+        const targets = s.selection?.description?.node.conversions ?? [];
+        if (!targets.length) throw new Error(`${s.selection?.node.type ?? 'This widget'} has no known conversions.`);
+        const picked = await vscode.window.showQuickPick(targets, { title: `Convert ${s.selection!.node.type} to…` });
+        if (picked) return s.convertSelected(picked);
+      }),
+    ),
     register('flutterDesigner.rotateViewport', async () => {
       const s = requireSession();
       const v = s.viewport;

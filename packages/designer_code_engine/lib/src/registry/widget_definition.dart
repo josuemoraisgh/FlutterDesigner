@@ -43,7 +43,70 @@ class WidgetDefinition {
     this.hiddenProperties = const <String>[],
     this.importantProperties = const <String>[],
     this.declaringLibrary,
+    this.designTimeArguments = const <String, String>{},
   });
+
+  /// Design-time data (§35): expressions for required inputs, used to render
+  /// previews and suggested when inserting. Never inserted silently.
+  final Map<String, String> designTimeArguments;
+
+  /// Template with design-time data substituted (null if inputs remain).
+  String? get previewTemplate {
+    final String? t = template;
+    if (t == null) return null;
+    if (requiredInputs.any((RequiredInput i) => !designTimeArguments.containsKey(i.name))) return null;
+    return t.replaceAllMapped(
+      RegExp(r'@input\{([A-Za-z_$][A-Za-z0-9_$]*)\}'),
+      (Match m) => qualifyTypeNames(designTimeArguments[m.group(1)!]!, importId),
+    );
+  }
+
+  /// Turns bare type names of a design-time expression (outside string
+  /// literals) into `@{Name|importId}` placeholders, so they are imported and
+  /// prefixed correctly wherever the expression is rendered. Explicit
+  /// `@{…}` placeholders are kept as written.
+  static String qualifyTypeNames(String expression, String importId) {
+    final StringBuffer out = StringBuffer();
+    String? quote;
+    int i = 0;
+    while (i < expression.length) {
+      final String c = expression[i];
+      if (quote != null) {
+        out.write(c);
+        if (c == '\\' && i + 1 < expression.length) {
+          out.write(expression[i + 1]);
+          i += 2;
+          continue;
+        }
+        if (c == quote) quote = null;
+        i++;
+        continue;
+      }
+      if (c == "'" || c == '"') {
+        quote = c;
+        out.write(c);
+        i++;
+        continue;
+      }
+      if (c == '@' && expression.startsWith('@{', i)) {
+        final int end = expression.indexOf('}', i);
+        out.write(expression.substring(i, end + 1));
+        i = end + 1;
+        continue;
+      }
+      final Match? word = RegExp(r'[A-Za-z_$][A-Za-z0-9_$]*').matchAsPrefix(expression, i);
+      if (word != null) {
+        final String name = word.group(0)!;
+        final bool member = i > 0 && expression[i - 1] == '.';
+        out.write(!member && RegExp(r'^[A-Z]').hasMatch(name) ? '@{$name|$importId}' : name);
+        i = word.end;
+        continue;
+      }
+      out.write(c);
+      i++;
+    }
+    return out.toString();
+  }
 
   /// Stable id: `sdk:Text`, `project:ClienteCard`, `package:fl_chart:LineChart`.
   final String id;
@@ -98,6 +161,7 @@ class WidgetDefinition {
     String? wrapTemplate,
     List<String>? hiddenProperties,
     List<String>? importantProperties,
+    Map<String, String>? designTimeArguments,
   }) => WidgetDefinition(
     id: id,
     className: className,
@@ -119,6 +183,7 @@ class WidgetDefinition {
     hiddenProperties: hiddenProperties ?? this.hiddenProperties,
     importantProperties: importantProperties ?? this.importantProperties,
     declaringLibrary: declaringLibrary,
+    designTimeArguments: designTimeArguments ?? this.designTimeArguments,
   );
 
   Map<String, Object?> toJson() => <String, Object?>{
@@ -137,7 +202,10 @@ class WidgetDefinition {
     'icon': ?icon,
     'description': ?description,
     'keywords': keywords,
-    'requiredInputs': <Map<String, Object?>>[for (final RequiredInput i in requiredInputs) i.toJson()],
+    'requiredInputs': <Map<String, Object?>>[
+      for (final RequiredInput i in requiredInputs) <String, Object?>{...i.toJson(), 'suggestion': ?designTimeArguments[i.name]},
+    ],
+    'hasPreview': previewTemplate != null,
     'hiddenProperties': hiddenProperties,
     'importantProperties': importantProperties,
   };

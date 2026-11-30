@@ -31,7 +31,10 @@ o harness E2E faz retry automático). Se persistir: `flutter clean`.
 * A extensão é publicada sem licença definida (`--skip-license`): escolha a licença do projeto.
 * Brilho escuro no viewport só muda o visual de apps que definem `darkTheme` (com `ThemeMode.system`);
   o inspetor de tema é somente leitura; alternar M2/M3 ao vivo não é possível sem alterar o código.
-* "Navigate to…" gera `Navigator.push`; go_router/rotas nomeadas ainda não são detectados.
+* Rotas são descobertas sintaticamente (literais em `routes:` e `GoRoute(path:)`); rotas montadas
+  dinamicamente não aparecem (é possível digitar o caminho).
+* Conversões de widget mantêm todos os argumentos; se o destino não aceitar algum, a validação rejeita
+  a edição (nada é aplicado).
 * Multi-seleção: só propriedades de primeiro nível comuns a todos; eventos/estrutura agem no primário.
-* Estados de widget, design-time data além de `@Preview`, state management e animações: não implementados
-  (arquitetura preparada).
+* Estados de widget, state management e animações explícitas (AnimationController/Tween): não
+  implementados (arquitetura preparada).

@@ -69,6 +69,8 @@ export interface WidgetDescription {
     line: number;
     column: number;
     kind: 'static' | 'conditional' | 'generated';
+    /** Classes this widget can be converted to (Row↔Column, animated…). */
+    conversions?: string[];
     isConst: boolean;
     hasExplicitConst: boolean;
     documentation?: string | null;
@@ -111,7 +113,8 @@ export interface WidgetDefinitionInfo {
   defaultSlot?: string;
   icon?: string;
   description?: string;
-  requiredInputs: { name: string; type: string; documentation?: string }[];
+  requiredInputs: { name: string; type: string; documentation?: string; suggestion?: string }[];
+  hasPreview?: boolean;
 }
 
 export interface Palette {
@@ -131,6 +134,7 @@ export interface CodeEngine {
   icons(className: 'Icons' | 'CupertinoIcons'): Promise<IconInfo[]>;
   copyWidget(file: string, content: string | undefined, target: SourceTarget): Promise<CopiedWidget>;
   generatePreviews(): Promise<{ path: string; count: number; ids: string[]; dropped: string[] }>;
+  routes(): Promise<{ routes: { kind: 'named' | 'goRouter'; path: string; name?: string; file: string; line: number }[]; usesGoRouter: boolean }>;
   projectInfo(): Promise<Record<string, any>>;
   generateEntrypoint(target?: string): Promise<{ path: string; relativePath: string; runtimeDependencyPresent: boolean }>;
   filesChanged(files: string[]): Promise<void>;
@@ -237,6 +241,10 @@ export class CodeEngineProcess implements CodeEngine {
 
   generatePreviews(): Promise<{ path: string; count: number; ids: string[]; dropped: string[] }> {
     return this.rpc.request('generatePreviews');
+  }
+
+  routes(): Promise<{ routes: { kind: 'named' | 'goRouter'; path: string; name?: string; file: string; line: number }[]; usesGoRouter: boolean }> {
+    return this.rpc.request('routes');
   }
 
   projectInfo(): Promise<Record<string, any>> {
