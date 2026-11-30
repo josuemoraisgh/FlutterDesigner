@@ -46,6 +46,7 @@ abstract final class DesignerMethods {
   static const String beginPlacement = 'beginPlacement';
   static const String cancelPlacement = 'cancelPlacement';
   static const String simulatePointer = 'simulatePointer';
+  static const String screenshot = 'screenshot';
 
   static const List<String> all = <String>[
     handshake,
@@ -62,6 +63,7 @@ abstract final class DesignerMethods {
     beginPlacement,
     cancelPlacement,
     simulatePointer,
+    screenshot,
   ];
 }
 
@@ -117,6 +119,8 @@ abstract final class DesignerCapabilities {
   static const String dragMove = 'dragMove';
   static const String keyboard = 'keyboard';
   static const String simulatePointer = 'simulatePointer';
+  static const String screenshot = 'screenshot';
+  static const String stackPositioning = 'stackPositioning';
 
   static const List<String> all = <String>[
     selection,
@@ -126,5 +130,7 @@ abstract final class DesignerCapabilities {
     dragMove,
     keyboard,
     simulatePointer,
+    screenshot,
+    stackPositioning,
   ];
 }

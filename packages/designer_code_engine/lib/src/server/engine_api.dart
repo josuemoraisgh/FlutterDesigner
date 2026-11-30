@@ -46,6 +46,7 @@ class EngineApi {
       ..register('palette', (_) => _requireEngine.palette())
       ..register('discoverPackage', (Map<String, Object?> p) => _requireEngine.discoverPackage(p['package']! as String))
       ..register('wrappers', (_) => _requireEngine.wrappers())
+      ..register('icons', (Map<String, Object?> p) => _requireEngine.icons((p['className'] as String?) ?? 'Icons'))
       ..register('projectInfo', (_) async => _requireEngine.projectInfo())
       ..register('generateEntrypoint', (Map<String, Object?> p) async =>
           _requireEngine.generateEntrypoint(target: (p['target'] as String?) ?? 'lib/main.dart'))

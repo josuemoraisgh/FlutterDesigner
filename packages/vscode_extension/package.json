@@ -54,6 +54,11 @@
           "name": "Widget Tree"
         },
         {
+          "id": "flutterDesigner.assets",
+          "name": "Assets",
+          "visibility": "collapsed"
+        },
+        {
           "id": "flutterDesigner.properties",
           "name": "Properties",
           "type": "webview"
@@ -202,6 +207,12 @@
         "command": "flutterDesigner.showLog",
         "title": "Show Designer Log",
         "category": "Flutter Designer"
+      },
+      {
+        "command": "flutterDesigner.insertAsset",
+        "title": "Insert Image.asset into Selection",
+        "category": "Flutter Designer",
+        "icon": "$(add)"
       }
     ],
     "menus": {
@@ -297,6 +308,11 @@
           "command": "flutterDesigner.discoverPackage",
           "when": "view == flutterDesigner.palette && viewItem == palettePackage",
           "group": "inline"
+        },
+        {
+          "command": "flutterDesigner.insertAsset",
+          "when": "view == flutterDesigner.assets && viewItem == imageAsset && flutterDesigner.connected",
+          "group": "inline"
         }
       ],
       "editor/context": [
@@ -381,7 +397,11 @@
           "default": [],
           "description": "Extra `flutter run` arguments for design sessions, e.g. [\"--no-enable-impeller\"] on machines without a D3D11/Metal/Vulkan device (Impeller has no software fallback)."
         },
-        "flutterDesigner.deviceId": { "type": "string", "default": "", "description": "Device for design sessions (e.g. windows, chrome, emulator id). Empty: Dart-Code's selected device." },
+        "flutterDesigner.deviceId": {
+          "type": "string",
+          "default": "",
+          "description": "Device for design sessions (e.g. windows, chrome, emulator id). Empty: Dart-Code's selected device."
+        },
         "flutterDesigner.reloadWaitMs": {
           "type": "number",
           "default": 1200,

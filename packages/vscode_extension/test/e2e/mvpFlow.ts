@@ -231,6 +231,44 @@ async function main(): Promise<void> {
     assert.equal(flatten(session.tree!.roots).filter((n) => n.type === 'TextField').length, 2);
     assert.equal(fs.readFileSync(screen, 'utf8'), original);
 
+    step('Phase 2: nested property (Text.style.fontSize) through TextStyle creation');
+    const salvar = findNode('Text', '"Salvar"')!;
+    const salvarBefore = (await details(salvar)).rect!;
+    await session.select({ id: salvar.id });
+    await waitForEvent(session.onDidChangeSelection, (s) => s?.node.id === salvar.id && !!s.description, 15000, 'text selection');
+    const style = session.selection!.description!.properties.find((p) => p.name === 'style')!;
+    assert.equal(style.editor, 'object');
+    assert.equal(style.objectType, 'TextStyle');
+    assert.equal((await session.setProperty('fontSize', { kind: 'literal', value: 28 }, { path: ['style'] })).status, 'applied');
+    assert.ok(fs.readFileSync(screen, 'utf8').includes('style: TextStyle(fontSize: 28)'), 'TextStyle created in source');
+    await session.refreshTree();
+    const salvarAfter = (await details(findNode('Text', '"Salvar"')!)).rect!;
+    console.log(`  "Salvar" height ${salvarBefore[3].toFixed(1)} → ${salvarAfter[3].toFixed(1)}`);
+    assert.ok(salvarAfter[3] > salvarBefore[3] + 5, 'bigger font rendered');
+
+    step('Phase 2: live preview rendered by Flutter');
+    const png = await session.previewSelection(200);
+    assert.ok(png && Buffer.from(png, 'base64').subarray(1, 4).toString() === 'PNG', 'PNG screenshot of the selection');
+    console.log(`  preview: ${Math.round((png.length * 3) / 4 / 1024)} KB PNG`);
+    if (process.env.FD_SAVE_PREVIEW) fs.writeFileSync(process.env.FD_SAVE_PREVIEW, Buffer.from(png, 'base64'));
+
+    step('Phase 2: extract the "Limpar" closure into a handler method');
+    const limpar = findNode('TextButton')!;
+    await session.select({ id: limpar.id });
+    await waitForEvent(session.onDidChangeSelection, (s) => s?.node.id === limpar.id && !!s.description, 15000, 'button selection');
+    assert.equal(session.selection!.description!.events.find((e) => e.name === 'onPressed')!.value?.kind, 'closure');
+    assert.equal((await session.createEventHandler('onPressed')).status, 'applied');
+    const withHandler = fs.readFileSync(screen, 'utf8');
+    assert.ok(withHandler.includes('onPressed: _onLimparPressed'), 'event points to the new method');
+    assert.ok(/void _onLimparPressed\(\) \{\s*nomeController\.clear\(\);\s*\}/.test(withHandler), 'closure body moved into the method');
+    await session.refreshSelection();
+    assert.equal(session.selection!.description!.events.find((e) => e.name === 'onPressed')!.value?.kind, 'methodRef');
+
+    step('Phase 2: undo both edits → source restored');
+    assert.equal(await session.undo(), true);
+    assert.equal(await session.undo(), true);
+    assert.equal(fs.readFileSync(screen, 'utf8'), original);
+
     step('Back to RUN mode: the same button works normally');
     await session.setMode('run');
     const b2: NodeDetails = await details(findNode('ElevatedButton')!);

@@ -16,9 +16,9 @@ o harness E2E faz retry automático). Se persistir: `flutter clean`.
 ## Funcionalidade (designer)
 
 * Mover widget para um pai declarado em **outro arquivo** não é suportado (recusado com mensagem).
-* Drop em `Stack` faz append (sem `Positioned` automático ainda).
-* Editores especializados pendentes: `BorderRadius`, `TextStyle`, `BoxConstraints`, `Alignment` 3×3; ícones
-  editados por nome (sem navegador); assets sem seletor visual.
+* Valores compostos: até 2 níveis de aninhamento no painel; `copyWith` só no último nível do caminho.
+* Preview mostra o widget **selecionado** (renderizado pelo app); itens da paleta ainda não têm preview.
+* Ícones `CupertinoIcons` aparecem pelo nome (a fonte do pacote ainda não é carregada no webview).
 * Nós dentro de `for`/spread/`if-else`: propriedades editáveis (template), mas excluir/duplicar são
   recusados — edite o construto no código.
 * Apps iniciados sem o entrypoint do designer: a extensão detecta e orienta, mas não oferece modo "básico"

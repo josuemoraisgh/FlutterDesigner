@@ -99,7 +99,8 @@ class DesignerServiceExtensions {
       ..register(DesignerMethods.highlight, _highlight)
       ..register(DesignerMethods.beginPlacement, _beginPlacement)
       ..register(DesignerMethods.cancelPlacement, _cancelPlacement)
-      ..register(DesignerMethods.simulatePointer, _simulatePointer);
+      ..register(DesignerMethods.simulatePointer, _simulatePointer)
+      ..register(DesignerMethods.screenshot, _screenshot);
   }
 
   Map<String, Object?> _handshake(Map<String, String> params) {
@@ -218,6 +219,15 @@ class DesignerServiceExtensions {
   Map<String, Object?> _cancelPlacement(Map<String, String> params) {
     controller.cancelPlacement();
     return _state();
+  }
+
+  Future<Map<String, Object?>> _screenshot(Map<String, String> params) async {
+    final Element element = _requireNode(params);
+    final Map<String, Object?>? shot = await controller.screenshot(
+      element,
+      maxSize: double.tryParse(params['maxSize'] ?? '') ?? 320,
+    );
+    return shot ?? const <String, Object?>{'png': null};
   }
 
   int _syntheticPointer = 0x5D000;

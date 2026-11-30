@@ -131,6 +131,29 @@ conforme o arquivo/projeto (Flutter 3.47+ separou Material/Cupertino em pacotes)
   o nosso); caso contrário, só o texto inserido é moldado por `SourceLayout` (vírgulas, indentação,
   quebras), e o resto do arquivo fica byte-idêntico.
 
+## 8.1 Editores especializados e valores compostos (fase 2)
+
+* **Valores compostos** (`TextStyle`, `BoxDecoration`, `InputDecoration`, `BorderSide`, bordas…) são
+  editados como grupos aninhados. `ArgumentHost` abstrai "algo com argumentos editáveis" — uma chamada de
+  construtor *ou* uma chamada `copyWith` — e `PropertyEditPlanner` percorre o `path`, criando o objeto
+  quando ausente (tipos abstratos mapeiam para o concreto idiomático: `Decoration` → `BoxDecoration`) ou
+  usando `?.copyWith(...)` sobre expressões de tema. A lista de tipos é dado (`CompositeTypes`).
+* Codecs novos: `BorderRadius` (usa `BorderRadius.circular` fora de contexto const e
+  `BorderRadius.all(Radius.circular)` dentro), `BoxConstraints`. `Alignment` usa o `PresetCodec` com grade
+  3×3 no webview.
+* **Ícones**: o engine avalia as constantes de `Icons`/`CupertinoIcons` (code points); o webview carrega a
+  fonte real (`materialicons-regular.otf` do SDK) via `FontFace` e mostra os glifos.
+* **Assets**: parâmetros de asset (`Image.asset`, `AssetImage`…) usam seletor com miniaturas; view
+  "Assets" lista o `pubspec` e insere `Image.asset(...)` no widget selecionado.
+* **Eventos**: `createEventHandler` gera método com a assinatura exata do callback (nome a partir do rótulo
+  do botão, ex.: `_onSalvarPressed`) ou **extrai a closure existente** preservando corpo e nomes de
+  parâmetros; "Ir para" abre a declaração do método.
+* **Stack**: soltar dentro de `Stack` envolve em `Positioned(left, top)` no ponto do clique; arrastar um
+  filho de `Stack` atualiza `left/top` (uma transação `setProperties`) ou o envolve em `Positioned`.
+  Fora de `Stack`, arrastar continua significando reordenar — Flutter não vira posicionamento absoluto.
+* **Preview real**: o runtime pinta o widget selecionado (`OffsetLayer.toImage` do repaint boundary do
+  app — o app tem seu próprio `RepaintBoundary`, então o overlay não aparece) e o painel mostra a imagem.
+
 ## 9. Runtime bridge, segurança e release
 
 * Protocolo sobre o VM Service ([ADR 0004](adr/0004-protocol-over-vm-service.md)): nenhuma porta nova;
@@ -169,15 +192,16 @@ Planejado: carregar codecs/operações/editores de pacotes "designer aware" (ver
 ## 13. Limitações atuais
 
 Ver [known-issues.md](known-issues.md). Principais: mover entre arquivos diferentes não é suportado;
-`Stack` aceita drop sem `Positioned` automático; editores especializados ainda ausentes para
-`BorderRadius`, `TextStyle`, `BoxConstraints`, `Alignment` 3×3; ícones sem navegador visual; sem preview
-isolado de componentes; modo "básico" (apps sem o runtime) não implementado.
+preview de itens da paleta (widgets ainda não inseridos) não existe; extração de widget e copy/paste
+pendentes; modo "básico" (apps sem o runtime) não implementado.
 
 ## 14. Roadmap
 
-* **Fase 2**: editores especializados (TextStyle, BorderRadius, Alignment 3×3, BoxConstraints), navegador
-  de ícones e assets, eventos com "criar handler", Positioned em Stack, drag da palette direto para o app,
-  extração de widget (assist do Analysis Server), copy/paste com imports, AOT do engine no VSIX.
+* **Fase 2 (feito)**: valores compostos aninhados + `copyWith`, BorderRadius, BoxConstraints, Alignment 3×3,
+  navegador de ícones com glifos, seletor/view de assets, criar/extrair/ir para handler, `Positioned` em
+  Stack (drop e arraste), preview real do widget selecionado.
+* **Fase 2 (restante)**: preview de itens da paleta (Widget Previewer), extração de widget, copy/paste com
+  imports, AOT do engine no VSIX.
 * **Fase 3**: temas (light/dark/M2/M3 sem alterar o app), viewport/MediaQuery, estados (WidgetState),
   preview isolado (Widget Previewer), design-time data, navegação, state management, multi-seleção,
   plugins com codecs/operações próprios, modo básico via Inspector para apps sem runtime.

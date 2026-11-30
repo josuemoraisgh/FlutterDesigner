@@ -37,7 +37,9 @@ class DesignerSurface extends StatelessWidget {
       child: Stack(
         fit: StackFit.expand,
         children: <Widget>[
-          KeyedSubtree(key: controller.appKey, child: child),
+          // The app gets its own layer so screenshots never include the
+          // designer overlay (and overlay repaints never repaint the app).
+          KeyedSubtree(key: controller.appKey, child: RepaintBoundary(child: child)),
           _DesignInputLayer(controller: controller, passthrough: passthrough, painter: painter),
         ],
       ),

@@ -9,7 +9,9 @@ import '../edit_operation.dart';
 import '../edit_support.dart';
 import '../text_edit.dart';
 
-/// `wrapWidget {target, wrapper: definitionId}`
+/// `wrapWidget {target, wrapper: definitionId}` or `{target, template}` where
+/// the template is `@{Class}(…, child: $child)` (e.g. Positioned with
+/// coordinates computed by the IDE).
 ///
 /// Inserts the wrapper's text before and after the node: the wrapped widget's
 /// own source is not touched at all.
@@ -22,27 +24,26 @@ class WrapWidgetOperation extends EditOperation {
   @override
   Future<OperationOutcome> plan(EditContext context, Map<String, Object?> params) async {
     final WidgetNode node = context.requireNode(params['target']);
-    final WidgetDefinition definition = await context.registry.require(params.requireString('wrapper'));
-    final String template = definition.wrapTemplate ?? _genericWrapTemplate(definition);
+    final String? rawTemplate = params.optionalString('template');
+    final WidgetDefinition? definition = rawTemplate == null ? await context.registry.require(params.requireString('wrapper')) : null;
+    final String template = rawTemplate ?? definition!.wrapTemplate ?? _genericWrapTemplate(definition!);
+    final String importId = definition?.importId ?? 'flutter:widgets';
+    final String wrapperName = definition?.displayName ?? (RegExp(r'@\{([A-Za-z_$][\w$]*)').firstMatch(template)?.group(1) ?? 'widget');
     const String placeholder = r'$child';
     final int split = template.indexOf(placeholder);
-    if (split < 0) throw EngineException('invalidTemplate', 'Wrap template of ${definition.id} lacks \$child');
+    if (split < 0) throw EngineException('invalidTemplate', 'Wrap template of $wrapperName lacks \$child');
 
     TextEdit? prefixEdit;
     final List<TextEdit> edits = await context.buildEdits((builder, names) {
-      final String prefix = TemplateRenderer.render(template.substring(0, split), names, defaultImportId: definition.importId);
-      final String suffix = TemplateRenderer.render(
-        template.substring(split + placeholder.length),
-        names,
-        defaultImportId: definition.importId,
-      );
+      final String prefix = TemplateRenderer.render(template.substring(0, split), names, defaultImportId: importId);
+      final String suffix = TemplateRenderer.render(template.substring(split + placeholder.length), names, defaultImportId: importId);
       prefixEdit = TextEdit.insert(node.offset, prefix);
       builder.addSimpleInsertion(node.offset, prefix);
       builder.addSimpleInsertion(node.end, suffix);
     });
     return PlannedEdit(
       edits: edits,
-      label: 'Wrap ${node.displayName} with ${definition.displayName}',
+      label: 'Wrap ${node.displayName} with $wrapperName',
       anchor: EditSupport.anchorInInsertion(edits, prefixEdit!, prefixEdit!.replacement),
     );
   }

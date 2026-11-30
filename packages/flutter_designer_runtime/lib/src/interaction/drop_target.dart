@@ -19,7 +19,12 @@ class DropTarget {
     this.after,
     required this.indicator,
     required this.axis,
+    this.position,
   });
+
+  /// Pointer position relative to [parent]'s top-left for z-ordered
+  /// containers (Stack): where a `Positioned` should go.
+  final Offset? position;
 
   /// Container design node receiving the widget.
   final Element parent;
@@ -199,7 +204,10 @@ class DropTargetResolver {
       before: before,
       after: after,
       axis: axis,
-      indicator: _indicator(containerRect, axis, after == null ? null : _rectOf(children, after), before == null ? null : _rectOf(children, before)),
+      indicator: layout.ordered
+          ? _indicator(containerRect, axis, after == null ? null : _rectOf(children, after), before == null ? null : _rectOf(children, before))
+          : Rect.fromCenter(center: position, width: 12, height: 12),
+      position: layout.ordered ? null : position - containerRect.topLeft,
     );
   }
 

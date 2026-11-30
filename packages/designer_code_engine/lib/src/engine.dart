@@ -1,11 +1,16 @@
 import 'package:analyzer/dart/analysis/results.dart';
+import 'package:analyzer/dart/analysis/session.dart';
+import 'package:analyzer/dart/constant/value.dart';
+import 'package:analyzer/dart/element/element.dart';
 import 'package:path/path.dart' as p;
 
 import 'analysis/analysis_workspace.dart';
+import 'analysis/flutter_types.dart';
 import 'edits/edit_operation.dart';
 import 'edits/edit_transaction.dart';
 import 'edits/formatting.dart';
 import 'edits/name_qualifier.dart';
+import 'edits/operations/event_operations.dart';
 import 'edits/operations/property_operations.dart';
 import 'edits/operations/structure_operations.dart';
 import 'edits/operations/wrap_operations.dart';
@@ -56,7 +61,9 @@ class DesignerCodeEngine {
 
   static const List<EditOperation> defaultOperations = <EditOperation>[
     SetPropertyOperation(),
+    SetPropertiesOperation(),
     RemovePropertyOperation(),
+    CreateEventHandlerOperation(),
     InsertWidgetOperation(),
     DeleteWidgetOperation(),
     MoveWidgetOperation(),
@@ -159,6 +166,40 @@ class DesignerCodeEngine {
   ];
 
   Map<String, Object?> projectInfo() => _project.toJson();
+
+  final Map<String, List<Map<String, Object?>>> _iconCache = <String, List<Map<String, Object?>>>{};
+
+  /// Icon constants (`Icons`, `CupertinoIcons`) with code points, read from
+  /// the constant values by the analyzer, for the icon browser.
+  Future<List<Map<String, Object?>>> icons(String className) async {
+    final List<Map<String, Object?>>? cached = _iconCache[className];
+    if (cached != null) return cached;
+    final String uri = LibraryFamilyResolver(_project).resolve(
+      className == 'CupertinoIcons' ? LibraryFamilyResolver.cupertino : LibraryFamilyResolver.material,
+      const <String>[],
+    );
+    final SomeLibraryElementResult result = await workspace.query(
+      p.join(_project.root, 'lib'),
+      (AnalysisSession session) => session.getLibraryByUri(uri),
+    );
+    if (result is! LibraryElementResult) throw EngineException('libraryNotFound', 'Cannot load $uri');
+    final Element? host = result.element.exportNamespace.get2(className);
+    if (host is! InterfaceElement) throw EngineException('unknownIcons', '$className is not available in $uri');
+    final List<Map<String, Object?>> icons = <Map<String, Object?>>[];
+    for (final FieldElement field in host.fields) {
+      if (!field.isStatic || !field.isConst || !FlutterTypes.isExactly(field.type, FlutterTypes.iconData)) continue;
+      final DartObject? value = field.computeConstantValue();
+      final int? codePoint = value?.getField('codePoint')?.toIntValue();
+      if (codePoint == null) continue;
+      icons.add(<String, Object?>{
+        'name': field.name,
+        'codePoint': codePoint,
+        'fontFamily': value?.getField('fontFamily')?.toStringValue(),
+        'fontPackage': value?.getField('fontPackage')?.toStringValue(),
+      });
+    }
+    return _iconCache[className] = icons;
+  }
 
   Map<String, Object?> generateEntrypoint({String target = 'lib/main.dart'}) =>
       entrypoints.generate(_project, target: target);

@@ -8,6 +8,8 @@ interface LaunchProblem {
   message: string;
   action: string;
   fix: () => Promise<void>;
+  /** Benign/transient problems are retried once automatically. */
+  autoRetry?: boolean;
 }
 
 /**
@@ -36,6 +38,7 @@ export function registerLaunchDiagnostics(logger: Logger): vscode.Disposable {
       pattern: /error C1083: Cannot open source file: .*cpp_client_wrapper/,
       message: "Flutter's Windows native build hit a known race while unpacking cpp_client_wrapper. Retrying usually succeeds.",
       action: 'Retry',
+      autoRetry: true,
       fix: async () => {
         await vscode.commands.executeCommand('flutterDesigner.startDesignSession');
       },
@@ -43,6 +46,7 @@ export function registerLaunchDiagnostics(logger: Logger): vscode.Disposable {
   ];
 
   const seen = new Map<string, Set<string>>();
+  let lastAutoRetry = 0;
   return vscode.debug.registerDebugAdapterTrackerFactory('dart', {
     createDebugAdapterTracker(session) {
       if (!session.configuration.flutterDesigner) return undefined;
@@ -64,6 +68,12 @@ export function registerLaunchDiagnostics(logger: Logger): vscode.Disposable {
           const problem = problems.find((p) => found.has(p.id));
           if (!problem) return;
           logger.warn(`Design session failed to start: ${problem.id}`);
+          if (problem.autoRetry && Date.now() - lastAutoRetry > 120000) {
+            lastAutoRetry = Date.now();
+            vscode.window.setStatusBarMessage('Flutter Designer: transient Windows build race — retrying…', 10000);
+            void problem.fix();
+            return;
+          }
           void vscode.window.showWarningMessage(problem.message, problem.action).then((choice) => {
             if (choice === problem.action) void problem.fix();
           });

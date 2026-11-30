@@ -16,6 +16,7 @@ import {
   NodeDetails,
   NodeRef,
   PROTOCOL_VERSION,
+  Screenshot,
   SelectionChangedEvent,
   SourceLocation,
   isCompatible,
@@ -281,6 +282,11 @@ export class RuntimeClient implements Disposable {
 
   cancelPlacement(): Promise<unknown> {
     return this.invoke(Methods.cancelPlacement);
+  }
+
+  /** PNG of the node as painted by Flutter (live preview). */
+  screenshot(target: NodeTarget, maxSize = 320): Promise<Screenshot> {
+    return this.invoke(Methods.screenshot, { ...(target as Record<string, unknown>), maxSize });
   }
 
   /** Automation: synthetic pointer input through the real gesture pipeline. */

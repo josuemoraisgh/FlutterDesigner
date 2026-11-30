@@ -40,6 +40,7 @@ abstract final class FlutterTypes {
     'BorderRadiusGeometry',
   );
   static const ClassRef duration = ClassRef('dart:core', 'Duration');
+  static const ClassRef boxConstraints = ClassRef('package:flutter/src/rendering/box.dart', 'BoxConstraints');
   static const ClassRef key = ClassRef('package:flutter/src/foundation/key.dart', 'Key');
 
   /// True when [type] is [ref] or a subtype of it.

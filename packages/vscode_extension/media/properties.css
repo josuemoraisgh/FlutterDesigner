@@ -53,3 +53,39 @@ button.icon:hover, button.fx:hover { color: var(--vscode-foreground); }
 .slot-children { margin: 2px 0 4px 14px; padding: 0; }
 .slot-children li { list-style: none; }
 .slot-children li.flow { color: var(--vscode-symbolIcon-keywordForeground, var(--vscode-descriptionForeground)); font-family: var(--vscode-editor-font-family); font-size: 0.9em; }
+
+/* Phase 2 editors */
+.preview { margin-top: 6px; padding: 6px; border-radius: 4px; text-align: center;
+  background: repeating-conic-gradient(var(--vscode-editor-background) 0% 25%, var(--vscode-editorWidget-background) 0% 50%) 50% / 16px 16px; }
+.preview img { max-width: 100%; max-height: 180px; image-rendering: auto; }
+.object { margin: 1px 0; }
+.object-head label { cursor: pointer; }
+.object-body { margin-left: 10px; padding-left: 6px; border-left: 1px solid var(--vscode-tree-indentGuidesStroke, var(--vscode-panel-border)); }
+.sides { display: flex; flex-direction: column; gap: 2px; width: 100%; }
+.sides label { display: flex; gap: 3px; align-items: center; color: var(--vscode-descriptionForeground); }
+.sides .ltrb { display: grid; grid-template-columns: repeat(4, 1fr); gap: 2px; }
+.sides .ltrb label input { width: 100%; min-width: 0; }
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 4px; width: 100%; }
+.grid2 label { display: flex; flex-direction: column; font-size: 0.85em; color: var(--vscode-descriptionForeground); }
+.align-grid { display: grid; grid-template-columns: repeat(3, 18px); grid-template-rows: repeat(3, 18px); gap: 2px; padding: 2px;
+  border: 1px solid var(--vscode-input-border, var(--vscode-panel-border)); width: fit-content; }
+.align-grid .cell { width: 18px; height: 18px; padding: 0; background: var(--vscode-input-background); border: 1px solid var(--vscode-panel-border); }
+.align-grid .cell.on { background: var(--vscode-button-background); }
+.align-grid .cell:hover { background: var(--vscode-button-hoverBackground); }
+.icon-editor, .asset { display: flex; gap: 4px; align-items: center; width: 100%; }
+.icon-editor input, .asset select { flex: 1; }
+.thumb { width: 24px; height: 24px; object-fit: contain; }
+.glyph { font-size: 18px; line-height: 1; }
+.glyph-Icons { font-family: 'fd-Icons'; }
+.glyph-CupertinoIcons { font-family: 'fd-CupertinoIcons'; }
+#picker { position: fixed; inset: 8px; z-index: 10; overflow: auto; padding: 8px; border-radius: 4px;
+  background: var(--vscode-editorWidget-background); border: 1px solid var(--vscode-widget-border, var(--vscode-panel-border)); }
+.picker-head { display: flex; gap: 6px; align-items: center; margin-bottom: 6px; }
+.picker-head input { flex: 1; background: var(--vscode-input-background); color: var(--vscode-input-foreground); border: 1px solid var(--vscode-input-border, transparent); }
+.picker-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: 4px; }
+.picker-cell { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 2px; background: transparent;
+  color: var(--vscode-foreground); border: 1px solid transparent; }
+.picker-cell:hover { border-color: var(--vscode-focusBorder); background: var(--vscode-list-hoverBackground); }
+.picker-cell .glyph { font-size: 24px; }
+.picker-name { font-size: 0.75em; overflow: hidden; text-overflow: ellipsis; max-width: 70px; white-space: nowrap; }
+.row.event { grid-template-columns: minmax(80px, 38%) 1fr auto auto; }

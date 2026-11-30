@@ -27,6 +27,17 @@ export interface PropertyInfo {
   category: string;
   hasArgument: boolean;
   value?: ValueDescriptor;
+  /** Composite values (editor 'object'): nested editable properties. */
+  objectType?: string;
+  viaCopyWith?: boolean;
+  properties?: PropertyInfo[];
+}
+
+export interface IconInfo {
+  name: string;
+  codePoint: number;
+  fontFamily?: string | null;
+  fontPackage?: string | null;
 }
 
 export interface SlotInfo {
@@ -111,6 +122,7 @@ export interface CodeEngine {
   palette(): Promise<Palette>;
   discoverPackage(name: string): Promise<WidgetDefinitionInfo[]>;
   wrappers(): Promise<WidgetDefinitionInfo[]>;
+  icons(className: 'Icons' | 'CupertinoIcons'): Promise<IconInfo[]>;
   projectInfo(): Promise<Record<string, any>>;
   generateEntrypoint(target?: string): Promise<{ path: string; relativePath: string; runtimeDependencyPresent: boolean }>;
   filesChanged(files: string[]): Promise<void>;
@@ -203,6 +215,10 @@ export class CodeEngineProcess implements CodeEngine {
 
   wrappers(): Promise<WidgetDefinitionInfo[]> {
     return this.rpc.request('wrappers');
+  }
+
+  icons(className: 'Icons' | 'CupertinoIcons'): Promise<IconInfo[]> {
+    return this.rpc.request('icons', { className });
   }
 
   projectInfo(): Promise<Record<string, any>> {

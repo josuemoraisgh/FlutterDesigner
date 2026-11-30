@@ -28,9 +28,13 @@ class EncodedValue {
 
 /// Context for [ValueCodec.encode].
 class EncodeContext {
-  const EncodeContext({required this.names, this.previous});
+  const EncodeContext({required this.names, this.previous, this.inConstContext = false});
 
   final NameQualifier names;
+
+  /// The destination is already a const context (some idioms differ, e.g.
+  /// `BorderRadius.circular` is not const but `BorderRadius.all` is).
+  final bool inConstContext;
 
   /// Existing argument expression (to preserve style, e.g. dot shorthands).
   final Expression? previous;

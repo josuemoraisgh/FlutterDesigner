@@ -9,6 +9,7 @@ import { DesignLauncher } from './vscode/launcher';
 import { registerLaunchDiagnostics } from './vscode/launchDiagnostics';
 import { SessionManager } from './vscode/sessionManager';
 import { PaletteProvider } from './vscode/views/paletteView';
+import { AssetsProvider } from './vscode/views/assetsView';
 import { PropertiesViewProvider } from './vscode/views/propertiesView';
 import { SessionStatus } from './vscode/views/sessionView';
 import { WidgetTreeProvider } from './vscode/views/widgetTreeView';
@@ -38,6 +39,7 @@ export function activate(context: vscode.ExtensionContext): FlutterDesignerApi {
   };
 
   const palette = new PaletteProvider(engineForWorkspace, logger);
+  const assets = new AssetsProvider(engineForWorkspace, logger);
   const tree = new WidgetTreeProvider(logger);
   const status = new SessionStatus();
   properties = new PropertiesViewProvider(context.extensionUri, logger, async (slot) => {
@@ -70,6 +72,12 @@ export function activate(context: vscode.ExtensionContext): FlutterDesignerApi {
     paletteView,
     tree.attachView(treeView),
     vscode.window.registerTreeDataProvider('flutterDesigner.session', status),
+    vscode.window.registerTreeDataProvider('flutterDesigner.assets', assets),
+    vscode.commands.registerCommand('flutterDesigner.insertAsset', async (item?: { path: string }) => {
+      const session = sessions.session;
+      if (!session || !item) return;
+      await session.insertSourceIntoSelected(`Image.asset('${item.path.replace(/'/g, "\'")}')`);
+    }),
     vscode.window.registerWebviewViewProvider(PropertiesViewProvider.viewId, properties, { webviewOptions: { retainContextWhenHidden: true } }),
     ...registerCommands({ sessions, launcher, palette, properties, log, logger }),
     registerLaunchDiagnostics(logger),
@@ -102,6 +110,7 @@ export function activate(context: vscode.ExtensionContext): FlutterDesignerApi {
       try {
         await (await sessions.engineFor(root)).filesChanged(files);
         if (files.some((f) => !f.includes('.dart_tool'))) void palette.refresh();
+        if (files.some((f) => f.endsWith('pubspec.yaml'))) assets.refresh();
       } catch (error) {
         logger.warn(`filesChanged failed: ${error}`);
       }

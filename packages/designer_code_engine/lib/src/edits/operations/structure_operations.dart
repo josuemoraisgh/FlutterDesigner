@@ -1,4 +1,6 @@
 import 'package:analyzer/dart/ast/ast.dart';
+import 'package:analyzer/dart/element/element.dart';
+import 'package:analyzer/dart/element/type.dart';
 import 'package:analyzer/source/source_range.dart';
 
 import '../../engine_exception.dart';
@@ -9,6 +11,7 @@ import '../edit_support.dart';
 import '../snippet_factory.dart';
 import '../source_layout.dart';
 import '../text_edit.dart';
+import '../../values/codecs.dart' show formatNumber;
 import '../../values/value_codec.dart';
 
 /// Computes the text edit that places [text] into [slot] of [parent], honoring
@@ -82,6 +85,13 @@ TextEdit? _placementEdit(
   }
 }
 
+bool _isStack(WidgetNode node) {
+  final InterfaceElement? element = node.classElement;
+  if (element == null) return false;
+  bool isStack(InterfaceElement e) => e.name == 'Stack' && e.library.uri.toString().startsWith('package:flutter/');
+  return isStack(element) || element.allSupertypes.any((InterfaceType t) => isStack(t.element));
+}
+
 NeedsDecision _occupiedDecision(WidgetNode parent, Slot slot) => NeedsDecision(
   message: '${parent.displayName}.${slot.name} already has a widget. What should happen?',
   options: const <DecisionOption>[
@@ -98,7 +108,11 @@ bool _destinationIsConst(WidgetNode parent, Slot slot) {
   return parent.isConst;
 }
 
-/// `insertWidget {parent, slot?, before?, after?, index?, widget: {definitionId}|{source}, arguments?, strategy?}`
+/// `insertWidget {parent, slot?, before?, after?, index?, widget: {definitionId}|{source}, arguments?, strategy?, positioned?}`
+///
+/// `positioned: {left, top}` (drops into a Stack) wraps the new widget in
+/// `Positioned(left:, top:, child:)` — absolute coordinates only exist inside
+/// Stack, matching Flutter's layout model.
 class InsertWidgetOperation extends EditOperation {
   const InsertWidgetOperation();
 
@@ -126,7 +140,15 @@ class InsertWidgetOperation extends EditOperation {
       final WidgetSnippet snippet = SnippetFactory.build(widget, definition, names, arguments: arguments);
       label = 'Insert ${snippet.label}';
       snippetText = snippet.render(inConstContext: _destinationIsConst(parent, slot));
-      mine = _placementEdit(context, parent, slot, snippetText!, params, names: names, strategy: strategy);
+      String text = snippetText!;
+      final Map<String, Object?>? positioned = params.optionalMap('positioned');
+      if (positioned != null && _isStack(parent)) {
+        final String p = names.qualify('Positioned', importId: 'flutter:widgets');
+        String n(Object? v) => v is num ? formatNumber(v.roundToDouble()) : '0';
+        text = '$p(left: ${n(positioned['left'])}, top: ${n(positioned['top'])}, child: ${snippet.render(inConstContext: false)})';
+        snippetText = snippet.render(inConstContext: false);
+      }
+      mine = _placementEdit(context, parent, slot, text, params, names: names, strategy: strategy);
       builder.addSimpleReplacement(SourceRange(mine!.offset, mine!.length), mine!.replacement);
     });
     return PlannedEdit(edits: edits, label: label, anchor: EditSupport.anchorInInsertion(edits, mine!, snippetText!));

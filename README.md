@@ -25,6 +25,10 @@ Validado ponta a ponta contra um app Windows real (Flutter 3.50.1 / Dart 3.14):
 | Undo (arquivo volta byte-idêntico) | E2E + VS Code |
 | Inserir widget (palette → clique no app) e excluir | E2E |
 | RUN mode: o mesmo botão funciona (`salvarCliente()`) | E2E |
+| **Fase 2**: `style.fontSize` cria `TextStyle` e o texto real dobra de altura | E2E |
+| **Fase 2**: closure de `onPressed` extraída para `_onLimparPressed()` | E2E + engine |
+| **Fase 2**: preview PNG do widget selecionado, renderizado pelo Flutter | E2E + runtime |
+| **Fase 2**: `Positioned` em Stack, BorderRadius, BoxConstraints, `copyWith` de tema, ícones | engine + runtime |
 
 Veja [docs/architecture.md](docs/architecture.md), [docs/protocol.md](docs/protocol.md), os [ADRs](docs/adr/) e [limitações conhecidas](docs/known-issues.md).
 

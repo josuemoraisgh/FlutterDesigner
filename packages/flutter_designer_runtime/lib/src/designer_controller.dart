@@ -1,6 +1,9 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:ui' as ui;
 
 import 'package:flutter/gestures.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -75,6 +78,7 @@ class DesignerController extends ChangeNotifier {
   Offset? _pointerPosition;
   _PointerDown? _down;
   Element? _dragging;
+  Rect? _dragStartRect;
   DateTime? _lastTapTime;
   Offset? _lastTapPosition;
   bool _connected = false;
@@ -322,6 +326,7 @@ class DesignerController extends ChangeNotifier {
     if (_dragging == null && _placement == null) {
       if ((event.position - down.position).distance < slop || down.node == null) return;
       _dragging = down.node;
+      _dragStartRect = ElementGeometry.globalRectOf(down.node!);
       if (_selected != down.node) select(down.node, SelectionReason.pointer);
     }
     _dropTarget = dropResolver.resolve(event.position, root, tree, exclude: _dragging);
@@ -338,7 +343,9 @@ class DesignerController extends ChangeNotifier {
       final DropTarget? target = _dropTarget;
       _dragging = null;
       _dropTarget = null;
-      if (target != null && !_isNoOpMove(dragged, target)) {
+      if (target != null && target.position != null) {
+        _postStackMove(dragged, target, event.position - down.position);
+      } else if (target != null && !_isNoOpMove(dragged, target)) {
         events.post(DesignerEvents.moveRequested, <String, Object?>{
           'node': _nodeRef(dragged),
           'target': _targetJson(target),
@@ -374,6 +381,37 @@ class DesignerController extends ChangeNotifier {
 
     select(down.node, SelectionReason.pointer);
     if (isDoubleTap && down.node != null) requestAction(DesignerAction.primaryEdit);
+  }
+
+  /// Moves inside a Stack translate into new `left/top` (absolute
+  /// coordinates only exist in Stack). The moved node is the Stack's direct
+  /// design child containing what was grabbed (e.g. the Positioned around a
+  /// grabbed Text).
+  void _postStackMove(Element dragged, DropTarget target, Offset delta) {
+    final Rect? stackRect = ElementGeometry.globalRectOf(target.parent);
+    Element? direct;
+    for (final Element child in tree.designChildrenOf(target.parent)) {
+      if (child == dragged || _isAncestor(child, dragged)) direct = child;
+    }
+    final Element moved = direct ?? dragged;
+    final Rect? start = direct == null ? null : (direct == dragged ? _dragStartRect : ElementGeometry.globalRectOf(direct));
+    final Offset position = start != null && stackRect != null
+        ? start.topLeft + delta - stackRect.topLeft
+        : target.position!;
+    events.post(DesignerEvents.moveRequested, <String, Object?>{
+      'node': _nodeRef(moved),
+      'target': <String, Object?>{..._targetJson(target), 'position': <String, double>{'x': position.dx, 'y': position.dy}},
+      'withinStack': direct != null,
+    });
+  }
+
+  static bool _isAncestor(Element ancestor, Element node) {
+    bool found = false;
+    node.visitAncestorElements((Element e) {
+      if (e == ancestor) found = true;
+      return !found;
+    });
+    return found;
   }
 
   bool _isNoOpMove(Element node, DropTarget target) {
@@ -515,5 +553,40 @@ class DesignerController extends ChangeNotifier {
     'before': _nodeRef(target.before),
     'after': _nodeRef(target.after),
     'axis': target.axis?.name,
+    if (target.position != null) 'position': <String, double>{'x': target.position!.dx, 'y': target.position!.dy},
   };
+
+  // ---------------------------------------------------------------------------
+  // Screenshot (live preview of the selection, rendered by Flutter itself)
+  // ---------------------------------------------------------------------------
+
+  /// PNG of [element] as currently painted, at most [maxSize] logical pixels
+  /// on its longest side (debug builds only: uses layer debug access).
+  Future<Map<String, Object?>?> screenshot(Element element, {double maxSize = 320}) async {
+    final RenderObject? renderObject = element.findRenderObject();
+    if (renderObject is! RenderBox || !renderObject.hasSize || !renderObject.attached) return null;
+    RenderObject? boundary = renderObject;
+    while (boundary != null && !boundary.isRepaintBoundary) {
+      boundary = boundary.parent;
+    }
+    final ContainerLayer? layer = boundary?.debugLayer;
+    if (boundary == null || layer is! OffsetLayer) return null;
+    final Rect local = MatrixUtils.transformRect(renderObject.getTransformTo(boundary), Offset.zero & renderObject.size);
+    if (local.isEmpty) return null;
+    final double longest = local.width > local.height ? local.width : local.height;
+    final double ratio = (maxSize / longest).clamp(0.05, 2.0);
+    final ui.Image image = await layer.toImage(local, pixelRatio: ratio);
+    try {
+      final ByteData? data = await image.toByteData(format: ui.ImageByteFormat.png);
+      if (data == null) return null;
+      return <String, Object?>{
+        'png': base64Encode(data.buffer.asUint8List()),
+        'width': image.width,
+        'height': image.height,
+        'logicalSize': <double>[local.width, local.height],
+      };
+    } finally {
+      image.dispose();
+    }
+  }
 }

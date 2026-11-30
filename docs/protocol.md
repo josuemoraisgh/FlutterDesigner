@@ -37,6 +37,7 @@ feature-detection por versões futuras.
 | `beginPlacement` | `token, label` | estado |
 | `cancelPlacement` | — | estado |
 | `simulatePointer` | `kind: tap\|hover\|drag, x, y[, toX, toY]` | estado (automação/E2E) |
+| `screenshot` | alvo, `maxSize?` | `{png (base64), width, height, logicalSize}` — o widget como o Flutter o pintou, sem o overlay |
 
 `TreeNode = {id, type, location:{file,line,column}, occurrence, label?, children}`.
 `NodeDetails` acrescenta `instances, widget, renderObject, size, constraints, rect, ancestors, childCount`.
@@ -50,12 +51,15 @@ feature-detection por versões futuras.
 | `selectionChanged` | `{reason: pointer\|keyboard\|ide\|reload, node}` |
 | `treeChanged` | `{fingerprint}` |
 | `dropRequested` | `{token, label, target: DropTargetRef}` |
-| `moveRequested` | `{node: NodeRef, target: DropTargetRef}` |
+| `moveRequested` | `{node: NodeRef, target: DropTargetRef, withinStack?}` |
 | `actionRequested` | `{action: delete\|duplicate\|undo\|redo\|openSource\|primaryEdit\|moveUp\|moveDown\|toggleMode, node}` |
 | `reassembled` | `{selection}` (após hot reload) |
 
-`DropTargetRef = {kind: list|into, parent, before, after, axis}` — expresso em nós *runtime*; o engine
-mapeia cada vizinho para o elemento da lista que o contém, preservando `if`/`for`/spread.
+`DropTargetRef = {kind: list|into, parent, before, after, axis, position?}` — expresso em nós *runtime*; o
+engine mapeia cada vizinho para o elemento da lista que o contém, preservando `if`/`for`/spread.
+`position` (relativa ao pai) só existe em containers com ordem-z (`Stack`): é onde o `Positioned` vai.
+Num arraste dentro do mesmo Stack, `node` é o filho direto do Stack que contém o que foi agarrado e
+`position` é o novo canto superior esquerdo.
 
 ## 2. IDE ↔ code engine (v1.0.0)
 
@@ -71,6 +75,7 @@ processadas em ordem. Erros: `error.data = {code, message, data?}`.
 | `palette` | — | `{widgets[], packages[]}` |
 | `discoverPackage` | `package` | definições |
 | `wrappers` | — | definições com template de wrap |
+| `icons` | `className: Icons\|CupertinoIcons` | `[{name, codePoint, fontFamily, fontPackage}]` (avaliação de constantes) |
 | `projectInfo` | — | pubspec, assets, fontes, dependências |
 | `generateEntrypoint` | `target?` | `{path, relativePath, runtimeDependencyPresent}` |
 | `filesChanged` | `files[]` | — |
@@ -82,19 +87,27 @@ processadas em ordem. Erros: `error.data = {code, message, data?}`.
 
 | Operação | Parâmetros |
 |---|---|
-| `setProperty` | `target, name, value, overwriteExpression?` |
-| `removeProperty` | `target, name` |
-| `insertWidget` | `parent, slot?, before?, after?, index?, widget:{definitionId}\|{source}, arguments?, strategy?` |
+| `setProperty` | `target, name, value, path?, overwriteExpression?` |
+| `setProperties` | `target, values: [{name, path?, value}], overwriteExpression?` (uma transação) |
+| `removeProperty` | `target, name, path?` |
+| `createEventHandler` | `target, name, methodName?` (cria método tipado ou extrai a closure existente) |
+| `insertWidget` | `parent, slot?, before?, after?, index?, widget:{definitionId}\|{source}, arguments?, strategy?, positioned?:{left,top}` |
 | `deleteWidget` | `target` |
 | `moveWidget` | `target, parent, slot?, before?, after?, index?, strategy?` |
 | `moveSibling` | `target, direction: up\|down` |
 | `duplicateWidget` | `target` |
-| `wrapWidget` | `target, wrapper` (id de definição) |
+| `wrapWidget` | `target, wrapper` (id) ou `target, template` (`@{Classe}(…, child: $child)`) |
 | `unwrapWidget` | `target` |
 
 Valores (`value`): `{kind:'literal', value}`, `{kind:'enum', value}`, `{kind:'preset', value, className?}`,
 `{kind:'color', argb}`, `{kind:'colorRef', className, member}`, `{kind:'edgeInsets', mode, left, top, right, bottom}`,
+`{kind:'borderRadius', mode, topLeft, topRight, bottomLeft, bottomRight}`,
+`{kind:'boxConstraints', minWidth, maxWidth, minHeight, maxHeight}` (max nulo = infinito),
 `{kind:'duration', milliseconds}`, `{kind:'expression', source}`, `{kind:'null'}`.
+
+`path` percorre valores compostos: `{path: ['style'], name: 'fontSize'}` edita `Text(style: TextStyle(…))`;
+cria `TextStyle(...)` se ausente (com `const` quando possível) e, se o valor for uma expressão com
+`copyWith` (ex.: `Theme.of(context).textTheme.bodyLarge`), gera `…bodyLarge?.copyWith(fontSize: …)`.
 
 `EditResult.status`: `ok` (`newContent`, `edit` mínimo, `anchor`, `formatted`, `constRepaired`),
 `noChange`, `needsDecision` (`options` → repetir com `strategy`), `refused` (`code`, ex.: `requiresInput`,

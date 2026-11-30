@@ -6,6 +6,7 @@ import 'package:analyzer/dart/element/type.dart';
 import '../analysis/flutter_types.dart';
 import '../edits/text_edit.dart';
 import '../values/value_codec.dart';
+import 'argument_host.dart';
 import 'property_categories.dart';
 import 'widget_node.dart';
 
@@ -35,7 +36,9 @@ class WidgetDescriber {
       } else if (type is FunctionType) {
         events.add(_event(parameter, argument));
       } else {
-        properties.add(_property(parameter, argument));
+        properties.add(
+          _property(parameter, argument, unit, depth: 0, hostClass: node.className, hostConstructor: node.namedConstructor),
+        );
       }
     }
 
@@ -95,14 +98,26 @@ class WidgetDescriber {
     _ => null,
   };
 
-  Map<String, Object?> _property(FormalParameterElement parameter, Expression? argument) {
+  /// Maximum nesting shown for composite values (Text › style › …).
+  static const int maxDepth = 2;
+
+  Map<String, Object?> _property(
+    FormalParameterElement parameter,
+    Expression? argument,
+    ResolvedUnitResult unit, {
+    required int depth,
+    String? hostClass,
+    String? hostConstructor,
+  }) {
     final DartType type = parameter.type;
     final ValueCodec? codec = codecs.codecFor(type);
     final String name = parameter.name!;
-    return <String, Object?>{
+    String editor = codec?.editor ?? 'expression';
+    if (editor == 'string' && AssetParameters.isAsset(hostClass, hostConstructor, name)) editor = 'asset';
+    final Map<String, Object?> result = <String, Object?>{
       'name': name,
       'type': type.getDisplayString(),
-      'editor': codec?.editor ?? 'expression',
+      'editor': editor,
       if (codec != null) 'hints': codec.hints(type),
       'named': parameter.isNamed,
       'required': parameter.isRequired,
@@ -113,6 +128,40 @@ class WidgetDescriber {
       'hasArgument': argument != null,
       if (argument != null) 'value': codecs.decode(argument, type),
     };
+    if (codec == null && depth < maxDepth) {
+      final _Composite? composite = _composite(type, argument, unit);
+      if (composite != null) {
+        result['editor'] = 'object';
+        result['objectType'] = composite.typeName;
+        result['viaCopyWith'] = composite.viaCopyWith;
+        result['properties'] = <Map<String, Object?>>[
+          for (final FormalParameterElement p in composite.parameters)
+            if (p.name != null && p.isNamed && p.type is! FunctionType && !FlutterTypes.isWidget(p.type) && !FlutterTypes.isWidgetList(p.type))
+              _property(p, composite.host?.argumentFor(p), unit, depth: depth + 1, hostClass: composite.typeName),
+        ];
+      }
+    }
+    return result;
+  }
+
+  /// Nested editing model for a composite value (or null when not composite).
+  _Composite? _composite(DartType type, Expression? argument, ResolvedUnitResult unit) {
+    if (argument != null) {
+      final ArgumentHost? host = ArgumentHost.of(argument);
+      if (host != null) {
+        return _Composite(host.typeName, host.parameters, host, viaCopyWith: host.node is MethodInvocation);
+      }
+      final MethodElement? copyWith = CompositeTypes.copyWithOf(argument.staticType);
+      final DartType? staticType = argument.staticType;
+      if (copyWith != null && staticType is InterfaceType && CompositeTypes.editable.contains(staticType.element.name)) {
+        return _Composite(staticType.element.name!, copyWith.formalParameters, null, viaCopyWith: true);
+      }
+      return null;
+    }
+    final InterfaceElement? concrete = CompositeTypes.concreteClass(type, unit);
+    final ConstructorElement? constructor = concrete?.unnamedConstructor;
+    if (concrete == null || constructor == null) return null;
+    return _Composite(concrete.name!, constructor.formalParameters, null, viaCopyWith: false);
   }
 
   Map<String, Object?> _event(FormalParameterElement parameter, Expression? argument) {
@@ -146,7 +195,20 @@ class WidgetDescriber {
       _ => null,
     };
     if (element is ExecutableElement) {
-      return <String, Object?>{'kind': 'methodRef', 'source': source, 'method': element.name};
+      final Fragment fragment = element.firstFragment;
+      final LibraryFragment? library = fragment.libraryFragment;
+      final int? offset = fragment.nameOffset;
+      return <String, Object?>{
+        'kind': 'methodRef',
+        'source': source,
+        'method': element.name,
+        if (library != null && offset != null)
+          'declaration': <String, Object?>{
+            'path': library.source.fullName,
+            'line': library.lineInfo.getLocation(offset).lineNumber,
+            'column': library.lineInfo.getLocation(offset).columnNumber,
+          },
+      };
     }
     return <String, Object?>{'kind': 'expression', 'source': source};
   }
@@ -282,5 +344,35 @@ abstract final class Docs {
     final String text = lines.join(' ');
     if (text.isEmpty) return null;
     return text.length <= max ? text : '${text.substring(0, max - 1)}…';
+  }
+}
+
+
+class _Composite {
+  _Composite(this.typeName, this.parameters, this.host, {required this.viaCopyWith});
+
+  final String typeName;
+  final List<FormalParameterElement> parameters;
+
+  /// Existing call holding current values (null when the value is absent or
+  /// an expression edited through `copyWith`).
+  final ArgumentHost? host;
+  final bool viaCopyWith;
+}
+
+/// String parameters that hold asset paths (asset picker editor).
+abstract final class AssetParameters {
+  static const Map<String, Set<String>> _byClass = <String, Set<String>>{
+    'Image.asset': <String>{'name'},
+    'AssetImage': <String>{'assetName'},
+    'ExactAssetImage': <String>{'assetName'},
+    'SvgPicture.asset': <String>{'assetName'},
+    'Lottie.asset': <String>{'name'},
+  };
+
+  static bool isAsset(String? hostClass, String? constructor, String parameter) {
+    if (hostClass == null) return false;
+    final String key = constructor == null ? hostClass : '$hostClass.$constructor';
+    return _byClass[key]?.contains(parameter) ?? false;
   }
 }

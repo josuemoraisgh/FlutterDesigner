@@ -11,6 +11,8 @@ import 'value_codec.dart';
 ValueCodecRegistry defaultCodecs() => ValueCodecRegistry(<ValueCodec>[
   const ColorCodec(),
   const EdgeInsetsCodec(),
+  const BorderRadiusCodec(),
+  const BoxConstraintsCodec(),
   const DurationCodec(),
   const IconDataCodec(),
   const BoolCodec(),
@@ -583,5 +585,155 @@ class IconDataCodec extends ValueCodec {
       throw EngineException('invalidValue', 'Invalid icon $className.$name');
     }
     return EncodedValue('${context.names.qualify(className, importId: importId)}.$name');
+  }
+}
+
+
+/// `BorderRadius.circular(r)`, `.all(Radius.circular(r))`, `.only(...)`,
+/// `.zero` with numeric literals.
+class BorderRadiusCodec extends ValueCodec {
+  const BorderRadiusCodec();
+
+  static const List<String> corners = <String>['topLeft', 'topRight', 'bottomLeft', 'bottomRight'];
+
+  @override
+  String get editor => 'borderRadius';
+
+  @override
+  bool supports(DartType type) =>
+      FlutterTypes.isExactly(type, FlutterTypes.borderRadius) || FlutterTypes.isExactly(type, FlutterTypes.borderRadiusGeometry);
+
+  num? _radius(Expression e) {
+    final Expression x = e.unParenthesized;
+    if (x is InstanceCreationExpression && x.constructorName.name?.name == 'circular') {
+      final List<Expression> args = x.argumentList.arguments.whereType<Expression>().toList();
+      return args.length == 1 ? numericLiteral(args.single) : null;
+    }
+    if (x is PrefixedIdentifier && x.identifier.name == 'zero') return 0;
+    return null;
+  }
+
+  Map<String, Object?> _result(String mode, Map<String, num> values) => <String, Object?>{
+    'kind': 'borderRadius',
+    'mode': mode,
+    for (final String c in corners) c: values[c] ?? 0,
+  };
+
+  @override
+  Map<String, Object?>? decode(Expression expression, DartType type) {
+    if (expression is PrefixedIdentifier && expression.prefix.name == 'BorderRadius' && expression.identifier.name == 'zero') {
+      return _result('all', const <String, num>{});
+    }
+    if (expression is! InstanceCreationExpression) return null;
+    final String? ctor = expression.constructorName.name?.name;
+    final List<Argument> args = expression.argumentList.arguments.toList();
+    switch (ctor) {
+      case 'circular' when args.length == 1 && args.single is Expression:
+        final num? r = numericLiteral(args.single as Expression);
+        return r == null ? null : _result('all', <String, num>{for (final String c in corners) c: r});
+      case 'all' when args.length == 1 && args.single is Expression:
+        final num? r = _radius(args.single as Expression);
+        return r == null ? null : _result('all', <String, num>{for (final String c in corners) c: r});
+      case 'only':
+        final Map<String, num> values = <String, num>{};
+        for (final Argument a in args) {
+          if (a is! NamedArgument) return null;
+          final num? r = _radius(a.argumentExpression);
+          if (r == null || !corners.contains(a.name.lexeme)) return null;
+          values[a.name.lexeme] = r;
+        }
+        return _result('only', values);
+    }
+    return null;
+  }
+
+  @override
+  EncodedValue? encode(Map<String, Object?> value, DartType type, EncodeContext context) {
+    if (value['kind'] != 'borderRadius') return null;
+    final Map<String, num> r = <String, num>{for (final String c in corners) c: value[c] == null ? 0 : _requireNum(value[c], c)};
+    final String br = context.names.qualify('BorderRadius', importId: 'flutter:widgets');
+    if (r.values.every((num v) => v == 0)) return EncodedValue('$br.zero');
+    if (r.values.toSet().length == 1) {
+      final String n = formatNumber(r.values.first);
+      if (context.inConstContext) {
+        return EncodedValue('$br.all(${context.names.qualify('Radius', importId: 'flutter:widgets')}.circular($n))', needsConstKeyword: true);
+      }
+      return EncodedValue('$br.circular($n)');
+    }
+    final String radius = context.names.qualify('Radius', importId: 'flutter:widgets');
+    final List<String> parts = <String>[
+      for (final String c in corners)
+        if (r[c] != 0) '$c: $radius.circular(${formatNumber(r[c]!)})',
+    ];
+    return EncodedValue('$br.only(${parts.join(', ')})', needsConstKeyword: true);
+  }
+}
+
+/// `BoxConstraints(min/max…)`, `.tightFor(width, height)`, `.expand()`.
+class BoxConstraintsCodec extends ValueCodec {
+  const BoxConstraintsCodec();
+
+  static const List<String> fields = <String>['minWidth', 'maxWidth', 'minHeight', 'maxHeight'];
+
+  @override
+  String get editor => 'boxConstraints';
+
+  @override
+  bool supports(DartType type) => FlutterTypes.isExactly(type, FlutterTypes.boxConstraints);
+
+  num? _value(Expression e) {
+    final Expression x = e.unParenthesized;
+    if (x is PrefixedIdentifier && x.prefix.name == 'double' && x.identifier.name == 'infinity') return double.infinity;
+    return numericLiteral(x);
+  }
+
+  @override
+  Map<String, Object?>? decode(Expression expression, DartType type) {
+    if (expression is! InstanceCreationExpression || !FlutterTypes.isExactly(expression.staticType, FlutterTypes.boxConstraints)) {
+      return null;
+    }
+    final String? ctor = expression.constructorName.name?.name;
+    final Map<String, num> named = <String, num>{};
+    for (final Argument a in expression.argumentList.arguments) {
+      if (a is! NamedArgument) return null;
+      final num? v = _value(a.argumentExpression);
+      if (v == null) return null;
+      named[a.name.lexeme] = v;
+    }
+    num? inf(num? v) => v == double.infinity ? null : v;
+    switch (ctor) {
+      case null:
+        return <String, Object?>{
+          'kind': 'boxConstraints',
+          'minWidth': named['minWidth'] ?? 0,
+          'maxWidth': inf(named['maxWidth']),
+          'minHeight': named['minHeight'] ?? 0,
+          'maxHeight': inf(named['maxHeight']),
+        };
+      case 'tightFor':
+        return <String, Object?>{
+          'kind': 'boxConstraints',
+          'minWidth': named['width'] ?? 0,
+          'maxWidth': inf(named['width']),
+          'minHeight': named['height'] ?? 0,
+          'maxHeight': inf(named['height']),
+        };
+    }
+    return null;
+  }
+
+  @override
+  EncodedValue? encode(Map<String, Object?> value, DartType type, EncodeContext context) {
+    if (value['kind'] != 'boxConstraints') return null;
+    final String bc = context.names.qualify('BoxConstraints', importId: 'flutter:widgets');
+    final List<String> parts = <String>[];
+    for (final String f in fields) {
+      final Object? raw = value[f];
+      if (raw == null) continue;
+      final num v = _requireNum(raw, f);
+      if (f.startsWith('min') && v == 0) continue;
+      parts.add('$f: ${formatNumber(v)}');
+    }
+    return EncodedValue('$bc(${parts.join(', ')})', needsConstKeyword: true);
   }
 }

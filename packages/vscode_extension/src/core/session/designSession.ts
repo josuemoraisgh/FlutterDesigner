@@ -260,20 +260,59 @@ export class DesignSession implements Disposable {
   // Edits
   // ---------------------------------------------------------------------------
 
-  setProperty(name: string, value: Record<string, unknown>, opts: { overwriteExpression?: boolean } = {}): Promise<EditOutcome> {
+  setProperty(
+    name: string,
+    value: Record<string, unknown>,
+    opts: { overwriteExpression?: boolean; path?: string[] } = {},
+  ): Promise<EditOutcome> {
     const s = this.requireSelection();
     const target = this.targetOf(s.node);
+    const path = opts.path ?? [];
     return this.applyEdit(
       s.path,
       'setProperty',
-      { target, name, value, overwriteExpression: opts.overwriteExpression },
-      { coalesceKey: `${s.path}:${target.line}:${target.column}:${name}` },
+      { target, name, path, value, overwriteExpression: opts.overwriteExpression },
+      { coalesceKey: `${s.path}:${target.line}:${target.column}:${[...path, name].join('.')}` },
     );
   }
 
-  removeProperty(name: string): Promise<EditOutcome> {
+  removeProperty(name: string, path: string[] = []): Promise<EditOutcome> {
     const s = this.requireSelection();
-    return this.applyEdit(s.path, 'removeProperty', { target: this.targetOf(s.node), name });
+    return this.applyEdit(s.path, 'removeProperty', { target: this.targetOf(s.node), name, path });
+  }
+
+  /** Creates (or extracts the closure into) a handler method and opens it. */
+  async createEventHandler(event: string): Promise<EditOutcome> {
+    const s = this.requireSelection();
+    const outcome = await this.applyEdit(s.path, 'createEventHandler', { target: this.targetOf(s.node), name: event });
+    if (outcome.status === 'applied') await this.goToHandler(event);
+    return outcome;
+  }
+
+  /** Opens the method an event points to (method references only). */
+  async goToHandler(event: string): Promise<boolean> {
+    const s = this._selection;
+    const value = s?.description?.events.find((e) => e.name === event)?.value as
+      | { kind: string; declaration?: { path: string; line: number; column: number }; offset?: number }
+      | undefined;
+    if (value?.declaration) {
+      await this.deps.ui.openSource(value.declaration);
+      return true;
+    }
+    return false;
+  }
+
+  /** Live PNG (base64) of the selected widget as painted by Flutter. */
+  async previewSelection(maxSize = 320): Promise<string | undefined> {
+    const node = this._selection?.node;
+    if (!node) return undefined;
+    try {
+      const shot = await this.deps.runtime.screenshot({ id: node.id }, maxSize);
+      return shot.png ?? undefined;
+    } catch (error) {
+      this.deps.logger.trace(`screenshot failed: ${describeError(error)}`);
+      return undefined;
+    }
   }
 
   deleteSelected(): Promise<EditOutcome> {
@@ -304,6 +343,12 @@ export class DesignSession implements Disposable {
   insertIntoSelected(definitionId: string, slot?: string): Promise<EditOutcome> {
     const s = this.requireSelection();
     return this.insertWidget(s.path, { parent: this.targetOf(s.node), slot, widget: { definitionId } });
+  }
+
+  /** Inserts raw Dart widget source (e.g. `Image.asset('a.png')`) into the selection. */
+  insertSourceIntoSelected(source: string, slot?: string): Promise<EditOutcome> {
+    const s = this.requireSelection();
+    return this.insertWidget(s.path, { parent: this.targetOf(s.node), slot, widget: { source } });
   }
 
   /** Starts click-to-place in the app for a palette definition. */
@@ -494,9 +539,10 @@ export class DesignSession implements Disposable {
     const sameFile = (n: NodeRef | null) => n?.location && locationToPath(n.location) === path ? this.targetOf(n) : undefined;
     await this.insertWidget(path, {
       parent: this.targetOf(parent),
-      before: kind === 'list' ? sameFile(before) : undefined,
-      after: kind === 'list' ? sameFile(after) : undefined,
+      before: kind === 'list' && !event.target.position ? sameFile(before) : undefined,
+      after: kind === 'list' && !event.target.position ? sameFile(after) : undefined,
       widget: { definitionId: event.token },
+      positioned: event.target.position ? { left: event.target.position.x, top: event.target.position.y } : undefined,
     });
   }
 
@@ -506,6 +552,26 @@ export class DesignSession implements Disposable {
     const path = locationToPath(node.location);
     if (locationToPath(target.parent.location) !== path) {
       this.deps.ui.error('Moving a widget to a parent declared in another file is not supported yet.');
+      return;
+    }
+    const position = target.position;
+    if (position && event.withinStack) {
+      const left = Math.round(position.x);
+      const top = Math.round(position.y);
+      if (node.type === 'Positioned') {
+        await this.applyEdit(path, 'setProperties', {
+          target: this.targetOf(node),
+          values: [
+            { name: 'left', value: { kind: 'literal', value: left } },
+            { name: 'top', value: { kind: 'literal', value: top } },
+          ],
+        });
+      } else {
+        await this.applyEdit(path, 'wrapWidget', {
+          target: this.targetOf(node),
+          template: `@{Positioned}(left: ${left}, top: ${top}, child: $child)`,
+        });
+      }
       return;
     }
     const sameFile = (n: NodeRef | null) => n?.location && locationToPath(n.location) === path ? this.targetOf(n) : undefined;

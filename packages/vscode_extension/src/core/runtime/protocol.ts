@@ -24,6 +24,7 @@ export const Methods = {
   beginPlacement: 'beginPlacement',
   cancelPlacement: 'cancelPlacement',
   simulatePointer: 'simulatePointer',
+  screenshot: 'screenshot',
 } as const;
 
 export const Events = {
@@ -98,6 +99,8 @@ export interface DropTargetRef {
   before: NodeRef | null;
   after: NodeRef | null;
   axis: 'horizontal' | 'vertical' | null;
+  /** Drop point relative to the parent (z-ordered containers such as Stack). */
+  position?: { x: number; y: number };
 }
 
 export interface SelectionChangedEvent {
@@ -114,6 +117,15 @@ export interface DropRequestedEvent {
 export interface MoveRequestedEvent {
   node: NodeRef;
   target: DropTargetRef;
+  /** The node is already a direct child of the target Stack. */
+  withinStack?: boolean;
+}
+
+export interface Screenshot {
+  png: string | null;
+  width?: number;
+  height?: number;
+  logicalSize?: [number, number];
 }
 
 export type DesignerAction =
