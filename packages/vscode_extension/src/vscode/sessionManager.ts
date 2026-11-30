@@ -1,0 +1,178 @@
+import * as vscode from 'vscode';
+import { CodeEngine, CodeEngineProcess, resolveEngineLaunch } from '../core/engine/codeEngine';
+import { Emitter } from '../core/events';
+import { EditHistory } from '../core/history/editHistory';
+import { Logger, describeError } from '../core/logger';
+import { ReloadCoordinator, VmServiceHotReloader } from '../core/reload/hotReload';
+import { IncompatibleProtocolError } from '../core/runtime/protocol';
+import { RuntimeClient } from '../core/runtime/runtimeClient';
+import { DesignSession } from '../core/session/designSession';
+import { UserInteraction } from '../core/session/ports';
+import { VmServiceClient } from '../core/vmService/vmServiceClient';
+import { DapHotReloader, VsCodeDocumentStore } from './adapters';
+import { findProjectRoot, resolveToolchain } from './environment';
+
+export type ConnectionState =
+  | { kind: 'idle' }
+  | { kind: 'connecting'; detail: string }
+  | { kind: 'connected'; detail: string }
+  | { kind: 'noRuntime'; detail: string }
+  | { kind: 'error'; detail: string };
+
+/**
+ * Connects VS Code debug sessions of Flutter apps to the designer.
+ *
+ * Detects the VM service URI through the Dart debug adapter's
+ * `dart.debuggerUris` custom event, checks whether the app runs the designer
+ * runtime, starts the code engine for the project and creates the
+ * [DesignSession]. Disconnects cleanly when the app stops; the app keeps
+ * running if the extension goes away (the runtime's lease reverts it to RUN).
+ */
+export class SessionManager implements vscode.Disposable {
+  private readonly disposables: vscode.Disposable[] = [];
+  private readonly engines = new Map<string, Promise<CodeEngineProcess>>();
+  private current:
+    | { session: DesignSession; runtime: RuntimeClient; vm: VmServiceClient; reloader: VmServiceHotReloader; debugSession?: vscode.DebugSession }
+    | undefined;
+  private _state: ConnectionState = { kind: 'idle' };
+  readonly history = new EditHistory();
+
+  private readonly sessionEmitter = new Emitter<DesignSession | undefined>();
+  private readonly stateEmitter = new Emitter<ConnectionState>();
+  readonly onDidChangeSession = this.sessionEmitter.event;
+  readonly onDidChangeState = this.stateEmitter.event;
+
+  constructor(
+    private readonly context: vscode.ExtensionContext,
+    private readonly logger: Logger,
+    private readonly ui: UserInteraction,
+  ) {
+    this.disposables.push(
+      vscode.debug.onDidReceiveDebugSessionCustomEvent((e) => {
+        if (e.event === 'dart.debuggerUris' && e.body?.vmServiceUri) {
+          void this.connect(e.body.vmServiceUri as string, e.session);
+        }
+      }),
+      vscode.debug.onDidTerminateDebugSession((s) => {
+        if (this.current?.debugSession?.id === s.id) this.disconnect('The debug session ended.');
+      }),
+    );
+  }
+
+  get session(): DesignSession | undefined {
+    return this.current?.session;
+  }
+
+  get state(): ConnectionState {
+    return this._state;
+  }
+
+  private setState(state: ConnectionState): void {
+    this._state = state;
+    this.stateEmitter.fire(state);
+    void vscode.commands.executeCommand('setContext', 'flutterDesigner.connected', state.kind === 'connected');
+  }
+
+  /** Code engine for [projectRoot] (one long-lived process per project). */
+  engineFor(projectRoot: string): Promise<CodeEngine> {
+    let engine = this.engines.get(projectRoot);
+    if (!engine) {
+      const toolchain = resolveToolchain();
+      const launch = resolveEngineLaunch({
+        configured: vscode.workspace.getConfiguration('flutterDesigner').get<string>('engine.path') || undefined,
+        extensionPath: this.context.extensionPath,
+        dartExecutable: toolchain.dartExecutable,
+        dartSdk: toolchain.dartSdk,
+      });
+      engine = CodeEngineProcess.start(launch, projectRoot, toolchain.dartSdk, this.logger);
+      engine.catch(() => this.engines.delete(projectRoot));
+      this.engines.set(projectRoot, engine);
+    }
+    return engine;
+  }
+
+  /** Connects to a VM service (from a debug session or a pasted URI). */
+  async connect(vmServiceUri: string, debugSession?: vscode.DebugSession): Promise<void> {
+    this.disconnect();
+    const projectRoot =
+      findProjectRoot(debugSession?.configuration.cwd ? vscode.Uri.file(debugSession.configuration.cwd) : undefined) ??
+      findProjectRoot(vscode.window.activeTextEditor?.document.uri);
+    if (!projectRoot) {
+      this.setState({ kind: 'error', detail: 'No Flutter project (pubspec.yaml) found in the workspace.' });
+      return;
+    }
+    this.setState({ kind: 'connecting', detail: 'Connecting to the app…' });
+    let vm: VmServiceClient | undefined;
+    let runtime: RuntimeClient | undefined;
+    try {
+      vm = await VmServiceClient.connect(vmServiceUri, this.logger);
+      runtime = new RuntimeClient(vm, this.logger);
+      if (!(await runtime.attach())) {
+        this.setState({ kind: 'connecting', detail: 'Waiting for the designer runtime…' });
+        await runtime.waitUntilReady(debugSession?.configuration.flutterDesigner ? 120000 : 20000);
+      }
+      const engine = await this.engineFor(projectRoot);
+      const vmReloader = new VmServiceHotReloader(vm, () => runtime!.currentIsolateId, this.logger);
+      await vmReloader.init();
+      const reloader = debugSession ? new DapHotReloader(() => this.current?.debugSession, vmReloader) : vmReloader;
+      const onSaveConfigured = vscode.workspace.getConfiguration('dart').get<string>('flutterHotReloadOnSave', 'manual') !== 'never';
+      const session = new DesignSession({
+        runtime,
+        engine,
+        documents: new VsCodeDocumentStore(),
+        reload: new ReloadCoordinator(reloader, runtime.onReassembled, this.logger, () =>
+          debugSession && onSaveConfigured
+            ? vscode.workspace.getConfiguration('flutterDesigner').get<number>('reloadWaitMs', 1200)
+            : 0,
+        ),
+        history: this.history,
+        ui: this.ui,
+        logger: this.logger,
+        projectRoot,
+      });
+      this.current = { session, runtime, vm, reloader: vmReloader, debugSession };
+      vm.onClose(() => this.disconnect('The app disconnected.'));
+      await session.start();
+      this.setState({ kind: 'connected', detail: `${projectRoot.split(/[\\/]/).pop()} — ${debugSession?.name ?? 'attached'}` });
+      this.sessionEmitter.fire(session);
+    } catch (error) {
+      if (error instanceof IncompatibleProtocolError) {
+        this.setState({ kind: 'error', detail: error.message });
+        this.ui.error(error.message);
+      } else if (runtime && !runtime.isReady) {
+        this.setState({
+          kind: 'noRuntime',
+          detail: 'This app was not started with the designer entrypoint. Use "Flutter Designer: Start Design Session".',
+        });
+        this.logger.info(describeError(error));
+      } else {
+        this.setState({ kind: 'error', detail: describeError(error) });
+        this.logger.error('Could not connect the designer', error);
+      }
+      runtime?.dispose();
+      vm?.dispose();
+      this.current = undefined;
+    }
+  }
+
+  disconnect(reason?: string): void {
+    const current = this.current;
+    if (!current) return;
+    this.current = undefined;
+    current.session.dispose();
+    current.runtime.dispose();
+    current.reloader.dispose();
+    current.vm.dispose();
+    this.history.clear();
+    this.sessionEmitter.fire(undefined);
+    this.setState({ kind: 'idle' });
+    if (reason) this.logger.info(reason);
+  }
+
+  dispose(): void {
+    this.disconnect();
+    for (const d of this.disposables) d.dispose();
+    for (const engine of this.engines.values()) void engine.then((e) => e.dispose()).catch(() => undefined);
+    this.engines.clear();
+  }
+}

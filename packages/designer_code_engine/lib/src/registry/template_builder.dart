@@ -38,10 +38,11 @@ abstract final class TemplateBuilder {
       if (!parameter.isRequired) continue;
       final String? name = parameter.name;
       if (name == null) continue;
-      final String? value = designTimeDefault(parameter.type, name);
+      String? value = designTimeDefault(parameter.type, name);
       if (value == null) {
+        // Keep the argument position; the IDE supplies the expression.
         inputs.add(RequiredInput(name: name, type: parameter.type.getDisplayString()));
-        continue;
+        value = '@input{$name}';
       }
       arguments.add(parameter.isNamed ? '$name: $value' : value);
     }

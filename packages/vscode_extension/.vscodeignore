@@ -1,0 +1,11 @@
+src/**
+test/**
+webview/**
+out/test/**
+**/*.map
+tsconfig.json
+esbuild.mjs
+node_modules/@types/**
+node_modules/typescript/**
+node_modules/esbuild/**
+node_modules/@esbuild/**

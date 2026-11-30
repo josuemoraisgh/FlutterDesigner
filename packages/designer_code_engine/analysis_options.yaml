@@ -1,0 +1,13 @@
+include: package:lints/recommended.yaml
+
+analyzer:
+  exclude:
+    - test/fixtures/**
+
+formatter:
+  page_width: 120
+
+linter:
+  rules:
+    # Private fields initialized from public parameter names are intentional.
+    prefer_initializing_formals: false

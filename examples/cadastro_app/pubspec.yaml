@@ -37,6 +37,8 @@ dependencies:
   cupertino_icons: ^1.0.8
 
 dev_dependencies:
+  flutter_designer_runtime:
+    path: ../../packages/flutter_designer_runtime
   flutter_test:
     sdk: flutter
 

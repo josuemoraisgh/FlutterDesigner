@@ -1,0 +1,122 @@
+/**
+ * Runs INSIDE a VS Code extension host (with the real Dart-Code extension):
+ * exercises the VS Code layer end to end — command → Dart-Code debug session
+ * → `dart.debuggerUris` → runtime connection → views → WorkspaceEdit/save →
+ * hot reload (DAP) → undo — on the example app.
+ */
+import assert from 'node:assert/strict';
+import * as path from 'node:path';
+import * as vscode from 'vscode';
+import type { FlutterDesignerApi } from '../../src/extension';
+import { waitForEvent } from '../../src/core/events';
+import { TreeNode } from '../../src/core/runtime/protocol';
+
+function flatten(nodes: TreeNode[], out: TreeNode[] = []): TreeNode[] {
+  for (const n of nodes) {
+    out.push(n);
+    flatten(n.children, out);
+  }
+  return out;
+}
+
+async function until<T>(what: string, fn: () => T | undefined | false, timeoutMs: number): Promise<T> {
+  const end = Date.now() + timeoutMs;
+  for (;;) {
+    const value = fn();
+    if (value) return value;
+    if (Date.now() > end) throw new Error(`Timed out waiting for ${what}`);
+    await new Promise((r) => setTimeout(r, 250));
+  }
+}
+
+export async function run(): Promise<void> {
+  const log = (m: string) => console.log(`[vscode-it] ${m}`);
+  const extension = vscode.extensions.getExtension<FlutterDesignerApi>('flutter-designer.flutter-designer');
+  assert.ok(extension, 'extension installed');
+  const api = await extension.activate();
+  log('activated');
+  api.sessions.onDidChangeState((state) => log(`state: ${state.kind}${'detail' in state ? ` — ${state.detail}` : ''}`));
+  vscode.debug.registerDebugAdapterTrackerFactory('dart', {
+    createDebugAdapterTracker: () => ({
+      onDidSendMessage: (m: any) => {
+        if (m.type === 'event' && m.event === 'output' && m.body?.output) {
+          const text = String(m.body.output).trim();
+          if (text && !text.includes('ERR: Display')) log(`dap: ${text.substring(0, 300)}`);
+        } else if (m.type === 'event' && typeof m.event === 'string' && (m.event.startsWith('dart.') || m.event.startsWith('flutter.app'))) {
+          log(`dap event: ${m.event}`);
+        }
+      },
+      onError: (e: Error) => log(`dap error: ${e.message}`),
+      onExit: (code?: number) => log(`dap exit: ${code}`),
+    }),
+  });
+
+  const commands = await vscode.commands.getCommands(true);
+  for (const id of ['flutterDesigner.startDesignSession', 'flutterDesigner.toggleMode', 'flutterDesigner.undo', 'flutterDesigner.wrapWith']) {
+    assert.ok(commands.includes(id), `${id} registered`);
+  }
+
+  const app = path.resolve(__dirname, '..', '..', '..', '..', '..', 'examples', 'cadastro_app');
+  const screen = path.join(app, 'lib', 'screens', 'cadastro_cliente.dart');
+  const document = await vscode.workspace.openTextDocument(screen);
+  await vscode.window.showTextDocument(document);
+  const original = document.getText();
+
+  const groups = await api.palette.getChildren();
+  const sdk = groups.find((g: any) => g.name === 'Flutter SDK')!;
+  const categories = await api.palette.getChildren(sdk);
+  let sdkWidgets = 0;
+  for (const c of categories) sdkWidgets += (await api.palette.getChildren(c)).length;
+  log(`palette: ${categories.length} SDK categories, ${sdkWidgets} SDK widgets`);
+  assert.ok(sdkWidgets > 40);
+
+  try {
+    log('executing flutterDesigner.startDesignSession (Dart-Code debug session)…');
+    await vscode.commands.executeCommand('flutterDesigner.startDesignSession');
+    await until('designer connection', () => api.sessions.state.kind === 'connected' || (api.sessions.state.kind === 'error' && (() => { throw new Error(api.sessions.state.kind === 'error' ? api.sessions.state.detail : ''); })()), 480000);
+    const session = api.sessions.session!;
+    log(`connected: ${api.sessions.state.kind === 'connected' ? api.sessions.state.detail : ''}`);
+    assert.ok(vscode.debug.activeDebugSession, 'a VS Code debug session drives the app');
+
+    const roots = api.tree.getChildren();
+    assert.ok(roots.length > 0, 'Widget Tree view has content');
+    const all = () => flatten(session.tree?.roots ?? []);
+    assert.ok(all().some((n) => n.type === 'ElevatedButton'));
+
+    await vscode.commands.executeCommand('flutterDesigner.designMode');
+    assert.equal(session.mode, 'design');
+
+    const padding = all().find((n) => n.type === 'Padding')!;
+    const textFieldBefore = (await session.runtime.getNode({ id: all().find((n) => n.type === 'TextField')!.id })).rect!;
+    const selected = waitForEvent(session.onDidChangeSelection, (s) => s?.node.id === padding.id && !!s.description, 30000, 'selection');
+    await session.select({ id: padding.id });
+    await selected;
+    assert.equal(api.tree.getParent(padding)?.type, 'Scaffold', 'tree view parent mapping');
+
+    log('editing Padding.padding through the session (WorkspaceEdit + save + reload)…');
+    const outcome = await session.setProperty('padding', { kind: 'edgeInsets', mode: 'all', left: 40, top: 40, right: 40, bottom: 40 });
+    assert.equal(outcome.status, 'applied', JSON.stringify(outcome));
+    assert.ok(document.getText().includes('EdgeInsets.all(40)'), 'editor buffer updated');
+    assert.equal(document.isDirty, false, 'saved');
+    await session.refreshTree();
+    const textFieldAfter = (await session.runtime.getNode({ id: all().find((n) => n.type === 'TextField')!.id })).rect!;
+    log(`TextField x ${textFieldBefore[0]} → ${textFieldAfter[0]}`);
+    assert.equal(textFieldAfter[0] - textFieldBefore[0], 24);
+
+    await vscode.commands.executeCommand('flutterDesigner.undo');
+    await until('undo applied', () => document.getText() === original, 30000);
+    log('undo restored the file');
+
+    await vscode.commands.executeCommand('flutterDesigner.runMode');
+    assert.equal(session.mode, 'run');
+    log('✅ VS Code integration passed');
+  } finally {
+    if (document.getText() !== original) {
+      const edit = new vscode.WorkspaceEdit();
+      edit.replace(document.uri, new vscode.Range(document.positionAt(0), document.positionAt(document.getText().length)), original);
+      await vscode.workspace.applyEdit(edit);
+      await document.save();
+    }
+    await vscode.debug.stopDebugging();
+  }
+}

@@ -36,8 +36,10 @@ class ProjectWidgetProvider implements WidgetProvider {
         .toList()
       ..sort((File a, File b) => a.path.compareTo(b.path));
     for (final File file in files) {
-      final AnalysisSession session = workspace.sessionFor(file.path);
-      final SomeUnitElementResult unitResult = await session.getUnitElement(file.path);
+      final SomeUnitElementResult unitResult = await workspace.query(
+        file.path,
+        (AnalysisSession session) => session.getUnitElement(file.path),
+      );
       if (unitResult is! UnitElementResult) continue;
       final String relative = p.relative(file.path, from: p.join(project.root, 'lib')).replaceAll(r'\', '/');
       final String importUri = 'package:${project.name}/$relative';
@@ -96,8 +98,10 @@ class PackageWidgetProvider implements WidgetProvider {
   /// Autodiscovers designable widgets exported by [package].
   Future<List<WidgetDefinition>> discover(String package, {int limit = 400}) async {
     final String uri = 'package:$package/$package.dart';
-    final AnalysisSession session = workspace.sessionFor(p.join(project.root, 'pubspec.yaml'));
-    final SomeLibraryElementResult result = await session.getLibraryByUri(uri);
+    final SomeLibraryElementResult result = await workspace.query(
+      p.join(project.root, 'lib'),
+      (AnalysisSession session) => session.getLibraryByUri(uri),
+    );
     if (result is! LibraryElementResult) return const <WidgetDefinition>[];
     final List<WidgetDefinition> definitions = <WidgetDefinition>[];
     final Map<String, Element> exported = result.element.exportNamespace.definedNames2;

@@ -1,0 +1,6 @@
+# Keep LF in the repository (cross-platform Dart/TS sources, dart format).
+* text=auto eol=lf
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.png binary
+*.ico binary

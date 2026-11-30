@@ -42,6 +42,7 @@ class WidgetNode {
 
   int get offset => expression.offset;
   int get end => expression.end;
+  int get length => expression.length;
 
   /// Offset of the constructor name: what `CreationLocation` points at.
   int get creationOffset => expression.constructorName.offset;

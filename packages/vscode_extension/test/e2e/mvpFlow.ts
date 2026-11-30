@@ -1,0 +1,261 @@
+/**
+ * End-to-end acceptance test of the first milestone (no mocks):
+ *
+ *   flutter run (debug, designer entrypoint) → VM service → runtime handshake
+ *   → DESIGN mode → click a real widget → source location → AST description
+ *   → edit property → Dart file changes → hot reload → UI changed → undo →
+ *   insert (drop) → delete → RUN mode → the widget works normally.
+ *
+ * Usage: node out/test/e2e/mvpFlow.js [--device windows]
+ */
+import assert from 'node:assert/strict';
+import { ChildProcess, spawn } from 'node:child_process';
+import * as fs from 'node:fs';
+import * as path from 'node:path';
+import { CodeEngineProcess, resolveEngineLaunch } from '../../src/core/engine/codeEngine';
+import { waitForEvent } from '../../src/core/events';
+import { EditHistory } from '../../src/core/history/editHistory';
+import { ConsoleLogger } from '../../src/core/logger';
+import { ReloadCoordinator, VmServiceHotReloader } from '../../src/core/reload/hotReload';
+import { NodeDetails, TreeNode } from '../../src/core/runtime/protocol';
+import { RuntimeClient } from '../../src/core/runtime/runtimeClient';
+import { DesignSession } from '../../src/core/session/designSession';
+import { FileDocumentStore, ScriptedInteraction } from '../../src/core/session/ports';
+import { VmServiceClient } from '../../src/core/vmService/vmServiceClient';
+
+const repo = path.resolve(__dirname, '..', '..', '..', '..', '..');
+const app = path.join(repo, 'examples', 'cadastro_app');
+const screen = path.join(app, 'lib', 'screens', 'cadastro_cliente.dart');
+const device = process.argv.includes('--device') ? process.argv[process.argv.indexOf('--device') + 1] : 'windows';
+const log = new ConsoleLogger('[e2e]', process.argv.includes('--verbose'));
+// Machines without a D3D11 device (e.g. some RDP sessions) need Skia's
+// software fallback: Impeller has none.
+const extraFlutterArgs = process.argv.includes('--no-impeller') ? ['--no-enable-impeller'] : [];
+
+function step(title: string): void {
+  console.log(`\n▶ ${title}`);
+}
+
+function flatten(nodes: TreeNode[], out: TreeNode[] = []): TreeNode[] {
+  for (const n of nodes) {
+    out.push(n);
+    flatten(n.children, out);
+  }
+  return out;
+}
+
+async function startApp(attempt = 1): Promise<{ proc: ChildProcess; wsUri: string; appId: string; stop: () => Promise<void> }> {
+  const proc = spawn('flutter', ['run', '-d', device, '--machine', ...extraFlutterArgs, '-t', '.dart_tool/flutter_designer/designer_main.dart'], {
+    cwd: app,
+    shell: true,
+    stdio: ['pipe', 'pipe', 'pipe'],
+  });
+  let wsUri = '';
+  let appId = '';
+  let buffer = '';
+  const transcript: string[] = [];
+  const started = new Promise<void>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('flutter run did not start in time')), 300000);
+    proc.stdout!.on('data', (chunk: Buffer) => {
+      buffer += chunk.toString();
+      let nl: number;
+      while ((nl = buffer.indexOf('\n')) >= 0) {
+        const line = buffer.substring(0, nl).trim();
+        buffer = buffer.substring(nl + 1);
+        if (!line.startsWith('[{')) {
+          if (line) transcript.push(line);
+          continue;
+        }
+        for (const message of JSON.parse(line) as any[]) {
+          if (message.event === 'app.debugPort') wsUri = message.params.wsUri;
+          if (message.event === 'app.start') appId = message.params.appId;
+          if (message.event === 'app.progress' && message.params.message) log.trace(message.params.message);
+          if (message.event === 'app.started') {
+            clearTimeout(timer);
+            resolve();
+          }
+          if (message.event === 'app.stop' && !wsUri) {
+            reject(new Error(`App stopped during startup:\n${transcript.slice(-25).join('\n')}`));
+          }
+        }
+      }
+    });
+    proc.stderr!.on('data', (c: Buffer) => transcript.push(c.toString().trim()));
+    proc.on('exit', (code) => reject(new Error(`flutter run exited (${code})`)));
+  });
+  try {
+    await started;
+  } catch (error) {
+    proc.kill();
+    // Flutter 3.50 Windows: when the build hash changes, `unpack_windows`
+    // can race MSBuild's parallel compile of cpp_client_wrapper (C1083).
+    // The next attempt finds the unpack stamp current and builds cleanly.
+    if (String(error).includes('C1083') && attempt < 3) {
+      console.log(`  native build race (C1083) on attempt ${attempt}; retrying…`);
+      return startApp(attempt + 1);
+    }
+    throw error;
+  }
+  const stop = async () => {
+    try {
+      proc.stdin!.write(JSON.stringify([{ id: 1, method: 'app.stop', params: { appId } }]) + '\n');
+      await new Promise((r) => setTimeout(r, 3000));
+    } finally {
+      proc.kill();
+    }
+  };
+  return { proc, wsUri, appId, stop };
+}
+
+async function main(): Promise<void> {
+  const original = fs.readFileSync(screen, 'utf8');
+  let stopApp: (() => Promise<void>) | undefined;
+  let engine: CodeEngineProcess | undefined;
+  const ui = new ScriptedInteraction({ pick: (_m, options) => options[0]?.id });
+
+  try {
+    step('Start code engine and generate the designer entrypoint');
+    const launch = resolveEngineLaunch({
+      configured: path.join(repo, 'packages', 'designer_code_engine'),
+      extensionPath: path.join(repo, 'packages', 'vscode_extension'),
+      dartExecutable: 'dart',
+    });
+    engine = await CodeEngineProcess.start(launch, app, undefined, log);
+    const entry = await engine.generateEntrypoint('lib/main.dart');
+    assert.ok(fs.existsSync(entry.path), 'entrypoint generated');
+    assert.equal(entry.runtimeDependencyPresent, true);
+
+    step(`flutter run -d ${device} (debug) with the designer entrypoint`);
+    const t0 = Date.now();
+    const started = await startApp();
+    stopApp = started.stop;
+    console.log(`  app started in ${((Date.now() - t0) / 1000).toFixed(1)}s, VM service ${started.wsUri.replace(/\/[^/]+=\//, '/…/')}`);
+
+    step('Connect VS Code side to the runtime (VM service + handshake)');
+    const vm = await VmServiceClient.connect(started.wsUri, log);
+    const runtime = new RuntimeClient(vm, log);
+    if (!(await runtime.attach())) await runtime.waitUntilReady(30000);
+    const reloader = new VmServiceHotReloader(vm, () => runtime.currentIsolateId, log);
+    await reloader.init();
+    const session = new DesignSession({
+      runtime,
+      engine,
+      documents: new FileDocumentStore(),
+      reload: new ReloadCoordinator(reloader, runtime.onReassembled, log, () => 0),
+      history: new EditHistory(),
+      ui,
+      logger: log,
+      projectRoot: app,
+    });
+    await session.start();
+    const tree = flatten(session.tree!.roots);
+    console.log(`  design tree: ${tree.length} project widgets: ${[...new Set(tree.map((n) => n.type))].join(', ')}`);
+    assert.ok(tree.some((n) => n.type === 'ElevatedButton'), 'tree contains the ElevatedButton');
+    assert.ok(!tree.some((n) => n.type === 'InkWell'), 'framework internals are hidden');
+
+    const findNode = (type: string, label?: string) =>
+      flatten(session.tree!.roots).find((n) => n.type === type && (label === undefined || n.label === label));
+    const details = (n: TreeNode) => runtime.getNode({ id: n.id });
+
+    step('Enter DESIGN mode and click the real ElevatedButton');
+    await session.setMode('design');
+    assert.equal(session.mode, 'design');
+    const button = await details(findNode('ElevatedButton')!);
+    const [bx, by, bw, bh] = button.rect!;
+    const selected = waitForEvent(session.onDidChangeSelection, (s) => s?.node.type === 'ElevatedButton' && !!s.description, 30000, 'selection');
+    await runtime.simulatePointer('tap', bx + 4, by + bh - 4);
+    const selection = (await selected)!;
+    const sourceLine = original.split('\n').findIndex((l) => l.includes('ElevatedButton(')) + 1;
+    console.log(`  selected ${selection.node.type} at ${path.basename(selection.path)}:${selection.node.location!.line}:${selection.node.location!.column}`);
+    assert.equal(selection.path.toLowerCase(), screen.toLowerCase());
+    assert.equal(selection.node.location!.line, sourceLine, 'source line identified');
+    const desc = selection.description!;
+    assert.equal(desc.node.className, 'ElevatedButton');
+    const onPressed = desc.events.find((e) => e.name === 'onPressed')!;
+    assert.equal(onPressed.value?.kind, 'methodRef');
+    console.log(`  properties: ${desc.properties.length}, events: ${desc.events.map((e) => e.name).join(', ')}, slots: ${desc.slots.map((s) => s.name).join(', ')}`);
+    assert.ok(findNode('Text', '"Clientes salvos: 0"'), 'design-mode click did NOT run onPressed');
+
+    step('Edit a property of a real widget: Padding.padding 16 → 32 (layout changes)');
+    const textFieldBefore = (await details(findNode('TextField')!)).rect!;
+    await session.select({ id: findNode('Padding')!.id });
+    await waitForEvent(session.onDidChangeSelection, (s) => s?.node.type === 'Padding' && !!s.description, 15000, 'padding selection');
+    const paddingProp = session.selection!.description!.properties.find((p) => p.name === 'padding')!;
+    assert.equal(paddingProp.value?.kind, 'edgeInsets');
+    const tEdit = Date.now();
+    const outcome = await session.setProperty('padding', { kind: 'edgeInsets', mode: 'all', left: 32, top: 32, right: 32, bottom: 32 });
+    assert.equal(outcome.status, 'applied', JSON.stringify(outcome));
+    const afterPadding = fs.readFileSync(screen, 'utf8');
+    assert.ok(afterPadding.includes('padding: const EdgeInsets.all(32),'), 'Dart source changed exactly');
+    assert.equal(afterPadding.replace('EdgeInsets.all(32)', 'EdgeInsets.all(16)'), original, 'nothing else changed');
+    await session.refreshTree();
+    const textFieldAfter = (await details(findNode('TextField')!)).rect!;
+    console.log(`  edit+validate+save+reload in ${Date.now() - tEdit}ms; TextField x: ${textFieldBefore[0]} → ${textFieldAfter[0]}`);
+    assert.equal(textFieldAfter[0] - textFieldBefore[0], 16, 'running app reflects the new padding');
+    assert.equal(session.selection?.node.type, 'Padding', 'selection survived hot reload');
+
+    step('Edit a Text literal: Salvar → Gravar');
+    await session.select({ id: findNode('Text', '"Salvar"')!.id });
+    await waitForEvent(session.onDidChangeSelection, (s) => s?.node.label === '"Salvar"' && !!s.description, 15000, 'text selection');
+    assert.equal((await session.setProperty('data', { kind: 'literal', value: 'Gravar' })).status, 'applied');
+    await session.refreshTree();
+    assert.ok(findNode('Text', '"Gravar"'), 'UI shows the new text');
+    assert.ok(fs.readFileSync(screen, 'utf8').includes("child: const Text('Gravar')"));
+
+    step('Undo twice → source and UI restored');
+    assert.equal(await session.undo(), true);
+    assert.equal(await session.undo(), true);
+    assert.equal(fs.readFileSync(screen, 'utf8'), original, 'file byte-identical to the original');
+    await session.refreshTree();
+    assert.ok(findNode('Text', '"Salvar"'));
+    assert.equal((await details(findNode('TextField')!)).rect![0], textFieldBefore[0]);
+
+    step('Insert a widget by placing it in the app (palette → click between fields)');
+    const email = (await details(flatten(session.tree!.roots).filter((n) => n.type === 'TextField')[1])).rect!;
+    await session.beginPlacement('sdk:TextField', 'TextField');
+    const edited = waitForEvent(session.onDidEdit, () => true, 60000, 'insert edit');
+    await runtime.simulatePointer('tap', email[0] + email[2] / 2, email[1] + 2);
+    console.log(`  ${(await edited).label}`);
+    await session.refreshTree();
+    const fields = flatten(session.tree!.roots).filter((n) => n.type === 'TextField');
+    assert.equal(fields.length, 3, 'new TextField rendered by Flutter');
+    const withInsert = fs.readFileSync(screen, 'utf8');
+    assert.ok(withInsert.includes("const TextField(decoration: InputDecoration(labelText: 'Label')),"));
+
+    step('Delete the inserted widget');
+    const inserted = fields.find((n) => n.location!.line === withInsert.split('\n').findIndex((l) => l.includes("labelText: 'Label'")) + 1)!;
+    await session.select({ id: inserted.id });
+    await waitForEvent(session.onDidChangeSelection, (s) => s?.node.id === inserted.id && !!s.description, 15000, 'inserted selection');
+    assert.equal((await session.deleteSelected()).status, 'applied');
+    await session.refreshTree();
+    assert.equal(flatten(session.tree!.roots).filter((n) => n.type === 'TextField').length, 2);
+    assert.equal(fs.readFileSync(screen, 'utf8'), original);
+
+    step('Back to RUN mode: the same button works normally');
+    await session.setMode('run');
+    const b2: NodeDetails = await details(findNode('ElevatedButton')!);
+    await runtime.simulatePointer('tap', b2.rect![0] + b2.rect![2] / 2, b2.rect![1] + b2.rect![3] / 2);
+    await new Promise((r) => setTimeout(r, 500));
+    await session.refreshTree();
+    assert.ok(findNode('Text', '"Clientes salvos: 1"'), 'onPressed → salvarCliente() ran in RUN mode');
+    console.log('  "Clientes salvos: 1" ✔');
+
+    console.log('\n✅ MVP vertical flow passed end to end.');
+    session.dispose();
+    runtime.dispose();
+    reloader.dispose();
+    vm.dispose();
+  } finally {
+    if (fs.readFileSync(screen, 'utf8') !== original) fs.writeFileSync(screen, original);
+    await stopApp?.();
+    await engine?.dispose();
+  }
+}
+
+main().then(
+  () => process.exit(0),
+  (error) => {
+    console.error('\n❌ E2E failed:', error);
+    process.exit(1);
+  },
+);

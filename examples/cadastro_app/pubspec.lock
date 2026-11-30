@@ -70,6 +70,13 @@ packages:
     description: flutter
     source: sdk
     version: "0.0.0"
+  flutter_designer_runtime:
+    dependency: "direct dev"
+    description:
+      path: "../../packages/flutter_designer_runtime"
+      relative: true
+    source: path
+    version: "0.1.0"
   flutter_lints:
     dependency: "direct dev"
     description:

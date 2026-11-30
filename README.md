@@ -1,0 +1,81 @@
+# Flutter Designer
+
+Editor visual para Flutter integrado ao VS Code. A **aplicação Flutter real, rodando em debug, é a superfície de design**; o **código Dart continua sendo a única fonte da verdade**.
+
+```
+Clique no app (DESIGN) ─► runtime identifica o widget (CreationLocation)
+     ─► VS Code mostra propriedades (analyzer: tipos, defaults, docs)
+     ─► edição semântica na AST ─► validação ─► dart format ─► save
+     ─► hot reload ─► Flutter renderiza ─► seleção restaurada
+```
+
+Nada de renderer falso, XML, `.ui` ou JSON de layout: o designer **instancia, inspeciona, organiza e modifica** widgets; quem desenha é o Flutter.
+
+## Estado atual (marco 1 — ciclo vertical)
+
+Validado ponta a ponta contra um app Windows real (Flutter 3.50.1 / Dart 3.14):
+
+| Etapa | Como foi validado |
+|---|---|
+| Iniciar sessão via VS Code + Dart-Code | `test/vscode` roda dentro de uma instância real do VS Code |
+| Conectar ao runtime (VM Service, handshake versionado) | E2E + VS Code |
+| DESIGN mode: clique seleciona e **não** dispara `onPressed` | testes de widget + E2E |
+| Source mapping (arquivo/linha/coluna) e propriedades tipadas | E2E (`cadastro_cliente.dart:48:17`) |
+| Editar propriedade → Dart muda só o necessário → hot reload → UI muda | E2E: `Padding` 16→32 em ~0,9 s, `TextField` x 16→32 |
+| Undo (arquivo volta byte-idêntico) | E2E + VS Code |
+| Inserir widget (palette → clique no app) e excluir | E2E |
+| RUN mode: o mesmo botão funciona (`salvarCliente()`) | E2E |
+
+Veja [docs/architecture.md](docs/architecture.md), [docs/protocol.md](docs/protocol.md), os [ADRs](docs/adr/) e [limitações conhecidas](docs/known-issues.md).
+
+## Estrutura
+
+```
+packages/
+  flutter_designer_runtime/   Pacote Flutter (dev_dependency, só debug): binding, overlay,
+                              hit-test, drop targets, protocolo sobre o VM Service.
+  designer_code_engine/       Dart + analyzer: localizar widgets, descrever propriedades,
+                              edições semânticas validadas, registry, imports, formatação.
+                              Daemon JSON-RPC (stdio).
+  vscode_extension/           Extensão VS Code (TypeScript). core/ sem dependência de
+                              `vscode` (testável em Node); vscode/ só adaptadores e views.
+examples/cadastro_app/        App de exemplo usado nos testes ponta a ponta.
+docs/                         Arquitetura, protocolo, ADRs, limitações.
+```
+
+## Usando
+
+1. Abra um projeto Flutter no VS Code (com a extensão Dart/Flutter instalada).
+2. `Flutter Designer: Start Design Session` (ícone na Activity Bar). Na primeira vez, a extensão
+   oferece adicionar `flutter_designer_runtime` como **dev_dependency**.
+3. A extensão gera `.dart_tool/flutter_designer/designer_main.dart` (instala o binding do designer e
+   chama o seu `main()` sem modificá-lo) e inicia uma sessão de debug normal do Dart-Code.
+4. Alterne **RUN | DESIGN** pela barra de status (`Ctrl+Alt+D`). Em DESIGN: clique seleciona, `Esc`
+   seleciona o pai, `Delete` exclui, `Ctrl+D` duplica, `Ctrl+Z`/`Ctrl+Shift+Z` desfaz/refaz, arrastar
+   reordena, setas navegam na hierarquia, `F12` abre o código.
+5. Palette: clique em um widget (◎) e clique no app onde inseri-lo, ou arraste para a Widget Tree.
+
+O `lib/main.dart` e os builds release não são tocados: o runtime só é importado pelo entrypoint
+gerado, e é `dev_dependency`.
+
+## Desenvolvimento e testes
+
+```bash
+# runtime (testes de widget: design mode, hit-test, drop, teclado, protocolo)
+cd packages/flutter_designer_runtime && flutter test
+
+# code engine (analyzer real contra a fixture; inclui validar TODOS os templates do catálogo)
+cd packages/designer_code_engine && dart test
+
+# extensão: unitários do core
+cd packages/vscode_extension && npm install && npm test
+
+# ponta a ponta (sobe o app de exemplo de verdade)
+cd packages/vscode_extension && npm run e2e -- --no-impeller        # --device windows (padrão)
+
+# dentro de uma instância real do VS Code com Dart-Code
+cd packages/vscode_extension && npx tsc -p . && node out/test/vscode/runVsCodeTests.js --no-impeller
+```
+
+`--no-impeller` só é necessário em máquinas sem dispositivo D3D11/Metal/Vulkan (ex.: algumas sessões RDP) —
+veja [known-issues](docs/known-issues.md).

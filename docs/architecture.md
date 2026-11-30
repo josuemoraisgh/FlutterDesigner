@@ -1,0 +1,183 @@
+# Arquitetura do Flutter Designer
+
+## 1. Visão geral
+
+Três processos cooperam; cada um tem uma responsabilidade única:
+
+```
+┌──────────────────────── VS Code ────────────────────────┐
+│ vscode_extension                                        │
+│  vscode/ (adaptadores, views, comandos)                 │
+│     │                                                   │
+│  core/ DesignSession ─── orquestra o ciclo fechado      │
+│     │            │             │              │         │
+│ RuntimeClient  CodeEngine   DocumentStore  ReloadCoord. │
+└─────┼────────────┼─────────────────────────────┼────────┘
+      │ VM Service │ JSON-RPC (stdio)            │ DAP hotReload /
+      │ (WebSocket)│                             │ reloadSources
+┌─────▼──────────┐ ┌▼───────────────────────┐ ┌──▼──────────────┐
+│ App Flutter     │ │ designer_code_engine   │ │ flutter_tools   │
+│ (debug)         │ │ analyzer + dart_style  │ │ (Dart-Code/DAP) │
+│ DesignerBinding │ │ + analyzer_plugin      │ └─────────────────┘
+│ runtime         │ └────────────────────────┘
+└─────────────────┘
+```
+
+* **Runtime** (`flutter_designer_runtime`): sabe tudo sobre a árvore *viva* (Elements, RenderObjects,
+  geometria, ponteiro). Não conhece código-fonte além da `CreationLocation`. Nunca edita código: ele
+  *pede* (drop, move, ações de teclado).
+* **Code engine** (`designer_code_engine`): sabe tudo sobre o *código* (AST resolvida, tipos,
+  parâmetros, imports, formatação). Não conhece o runtime. Calcula edições mas **não escreve arquivos**.
+* **Extensão** (`vscode_extension`): costura os dois mundos e é dona dos documentos (buffers do VS Code),
+  do histórico de undo e do hot reload.
+
+## 2. Módulos e SOLID
+
+| Princípio | Onde aparece |
+|---|---|
+| **S**ingle responsibility | `DesignTree` (estrutura), `DesignHitTester` (geometria), `DropTargetResolver` (alvos), `DesignOverlayPainter` (pintura), `DesignerController` (regras de interação), `DesignerServiceExtensions` (protocolo). No engine: `NodeLocator`, `ParentLink`, `WidgetDescriber`, `SourceLayout`, `EditValidator`, `ConstRepair`, `FormattingPolicy`, `EditTransactionRunner`. |
+| **O**pen/closed | Novas operações = nova classe `EditOperation` registrada por nome. Novos tipos de propriedade = novo `ValueCodec`. Novos layouts de drop = nova `ContainerLayoutStrategy`. Novas fontes de widgets = novo `WidgetProvider`. Novos rótulos na árvore = novo `NodeLabeler`. Editores do webview = tabela `editors`. |
+| **L**iskov | `FileDocumentStore` e `VsCodeDocumentStore`; `VmServiceHotReloader` e `DapHotReloader`; `ScriptedInteraction` e `VsCodeInteraction` são intercambiáveis (o E2E usa os primeiros, a extensão os segundos, com o mesmo `DesignSession`). |
+| **I**nterface segregation | `CodeEngine` (operações) separado de `CodeEngineProcess` (encanamento); `NameQualifier`, `SourceLocator`, `PointerPassthroughPolicy`, `DesignerEventSink`, `ServiceExtensionRegistrar` são interfaces pequenas por consumidor. |
+| **D**ependency inversion | `DesignSession` depende de `RuntimeClient`, `CodeEngine`, `DocumentStore`, `ReloadCoordinator`, `UserInteraction`. O controller do runtime depende de `DesignerEventSink`. O engine depende de `AnalysisWorkspace`. As implementações concretas só são escolhidas nos *composition roots*: `DesignerBinding`, `DesignerCodeEngine.open`, `extension.ts`. |
+
+## 3. Fluxo de seleção
+
+1. Usuário clica no app em DESIGN. `RenderDesignInput` (camada sobre o app, opaca só em DESIGN) recebe o
+   evento — o app não recebe nada, então `onPressed`/navegação não disparam.
+2. `DesignHitTester` faz o hit-test geométrico (mesma semântica do Inspector: offstage, paint clip,
+   menor área primeiro) e mapeia o RenderObject para o `Element` criador (`debugCreator`).
+3. `DesignTree.designNodeAtOrAbove` sobe até o primeiro Element cujo widget foi criado num arquivo do
+   projeto (`CreationLocation.of(widget)` + `ProjectScope`).
+4. O runtime publica `flutter_designer.selectionChanged` com id, tipo, `location {file,line,column}`,
+   `occurrence`, tamanho, ancestrais.
+5. `DesignSession` lê o documento (incluindo alterações não salvas) e chama
+   `engine.describeWidget(path, content, {line, column})`.
+6. O engine resolve o arquivo, acha o `InstanceCreationExpression` cuja `constructorName` começa na
+   coluna informada e descreve parâmetros (tipo, editor, valor atual decodificado, default, doc),
+   slots (`child`, `children` com `if`/`for`/spread) e eventos.
+7. Views (Widget Tree, Properties) observam `onDidChangeSelection`.
+
+## 4. Fluxo de edição (transação)
+
+```
+UI → DesignSession.applyEdit (fila serial)
+   → engine.edit(path, conteúdoAtual, operação, params)
+       resolve (overlay em memória) → plan (EditOperation) → aplica em memória
+       → valida (erros novos do analyzer?) ─ não ─► reparo de const → revalida
+       → formata (só se o arquivo já estava formatado) → mapeia âncora
+       ◄─ {status: ok|needsDecision|refused|rejected|noChange, newContent, anchor}
+   → needsDecision: pergunta ao usuário (QuickPick) e repete com `strategy`
+   → refused requiresInput: pede expressões Dart e repete com `arguments`
+   → ok: DocumentStore.replace (só o trecho mínimo, via WorkspaceEdit) → save
+        → histórico (com coalescência por propriedade)
+        → ReloadCoordinator.afterSave (espera reload-on-save do Dart-Code; senão dispara)
+           └ falhou? rollback automático do texto + reload
+        → runtime.select(âncora) → seleção sobrevive ao reload
+```
+
+Rollback é por construção: o engine nunca escreve em disco; um candidato rejeitado simplesmente não é
+aplicado. Se o hot reload falhar depois de aplicado, o texto anterior é restaurado.
+
+## 5. Source mapping
+
+Ver [ADR 0002](adr/0002-source-mapping-via-creation-location.md). A âncora é a posição do **nome do
+construtor** (o que `CreationLocation` reporta; confirmado empiricamente por teste). Depois de editar, o
+engine devolve a nova linha/coluna do nó afetado, mapeando a posição pelas edições (`TextEdits.mapOffset`)
+e pela formatação (`mapThroughFormatting`, que conta caracteres significativos — imune a reindentação e a
+vírgulas finais).
+
+## 6. Árvore runtime × árvore fonte
+
+* A **Widget Tree** mostra a árvore *runtime* (o que está na tela), filtrada para widgets do projeto.
+* `occurrence` distingue instâncias geradas pela mesma expressão (loops, builders, helpers).
+* O engine classifica cada nó como `static`, `conditional` (`if`, `?:`) ou `generated` (`for`, spread,
+  builders, `.map`) via `ParentLink`. Nós gerados editam o *template* (todas as instâncias) e operações
+  estruturais que quebrariam `if`/`for` são recusadas com mensagem.
+* `describeWidget` lista as entradas de `children` como `widget | if | for | spread | expression` para a UI
+  mostrar os construtos sem achatá-los.
+
+## 7. Widget Registry
+
+`WidgetRegistry` compõe `WidgetProvider`s:
+
+* `SdkCatalogProvider` — catálogo curado como **dados** (templates com placeholders `@{Classe|biblioteca}`);
+  todo template é inserido e validado contra o SDK instalado no teste `edit_test.dart`.
+* `ProjectWidgetProvider` — autodescoberta via element model (classes públicas, concretas, que estendem
+  `Widget`, com construtor público). Parâmetros obrigatórios recebem *defaults de design* seguros
+  (`'Nome'` para `nome`, `0`, `false`, primeiro valor de enum, `Placeholder()`, closures vazias); os que não
+  têm default seguro viram `requiredInputs` — a inserção é recusada até o usuário fornecer expressões
+  (nunca gera código inválido silenciosamente).
+* `PackageWidgetProvider` — metadados declarativos `flutter_designer.yaml` no pacote (pacotes "designer
+  aware") + autodescoberta sob demanda da biblioteca pública do pacote.
+* Overrides do projeto: `flutter_designer.yaml` na raiz do projeto.
+
+Imports: `FileNameQualifier` reaproveita nomes já em escopo, adiciona import pelo `ChangeBuilder` do
+`analyzer_plugin` (o mesmo usado pelos assists do Analysis Server) e usa prefixo em conflito. Famílias
+(`flutter:material`) resolvem para `package:material_ui/material_ui.dart` ou `package:flutter/material.dart`
+conforme o arquivo/projeto (Flutter 3.47+ separou Material/Cupertino em pacotes).
+
+## 8. Edições AST — preservação do código humano
+
+* Cada operação produz **edições mínimas posicionadas pela AST** (offsets de nós/tokens): trocar um
+  argumento substitui só a expressão; `wrap` insere texto antes/depois do nó sem tocar nele; `move` copia o
+  texto original (comentários, callbacks e expressões intactos).
+* Expressões não literais aparecem como `fx`; sobrescrevê-las exige intenção explícita
+  (`overwriteExpression`).
+* `const`: valores const-capazes recebem `const` só fora de contexto const; quando uma edição invalida um
+  contexto const, `ConstRepair` remove o `const` responsável e o recoloca nos filhos que ainda podem ser
+  const — como um desenvolvedor faria.
+* Formatação: `dart format` no arquivo inteiro **apenas** se ele já estava formatado (então o único diff é
+  o nosso); caso contrário, só o texto inserido é moldado por `SourceLayout` (vírgulas, indentação,
+  quebras), e o resto do arquivo fica byte-idêntico.
+
+## 9. Runtime bridge, segurança e release
+
+* Protocolo sobre o VM Service ([ADR 0004](adr/0004-protocol-over-vm-service.md)): nenhuma porta nova;
+  herda bind em loopback e o código secreto da URI do VM Service.
+* Release ([ADR 0001](adr/0001-runtime-binding-and-debug-only-entrypoint.md)): o runtime é `dev_dependency`
+  e só é importado por `.dart_tool/flutter_designer/designer_main.dart`; builds release compilam
+  `lib/main.dart` e não podem conter código do designer. Defesa extra: `kDebugMode` (constante) em
+  `ensureInitialized` e no registro das extensions.
+* Lease: em DESIGN, se a IDE parar de enviar `ping` (45 s), o app volta sozinho para RUN.
+* Hot restart: novo isolate → `RuntimeClient` detecta `ServiceExtensionAdded` → nova handshake → modo e
+  seleção restaurados.
+
+## 10. Hot reload
+
+`ReloadCoordinator.afterSave`: o Dart-Code faz hot reload ao salvar (padrão `manual`), então primeiro
+esperamos o evento `reassembled` do runtime por até `flutterDesigner.reloadWaitMs`; só se ninguém
+recarregou disparamos nós (DAP `hotReload` na sessão do VS Code, ou o serviço `reloadSources` registrado
+pelo `flutter_tools` no VM Service). Resultado: exatamente um reload por edição (observado no teste no VS
+Code: "Reloaded 1 of 1069 libraries in 623ms").
+
+## 11. Desempenho
+
+* Hit-test de hover coalescido (um por volta do event loop); overlay é *repaint boundary* (repintar
+  seleção não repinta o app).
+* Detecção de mudança de árvore por *fingerprint* estrutural com throttle de 400 ms, apenas com IDE
+  conectada; checagem de membro do projeto memoizada por arquivo.
+* Engine: daemon de longa duração (analyzer aquecido), requisições serializadas; só o arquivo alvo é
+  re-resolvido por edição. Slider/números: debounce no webview + coalescência no histórico.
+
+## 12. Extensibilidade (plugins)
+
+Pontos de extensão já existentes: `WidgetProvider`, `flutter_designer.yaml`, `ValueCodec`,
+`EditOperation`, `ContainerLayoutStrategy`, `NodeLabeler`, `DesignerKeymap`, editores do webview.
+Planejado: carregar codecs/operações/editores de pacotes "designer aware" (ver roadmap).
+
+## 13. Limitações atuais
+
+Ver [known-issues.md](known-issues.md). Principais: mover entre arquivos diferentes não é suportado;
+`Stack` aceita drop sem `Positioned` automático; editores especializados ainda ausentes para
+`BorderRadius`, `TextStyle`, `BoxConstraints`, `Alignment` 3×3; ícones sem navegador visual; sem preview
+isolado de componentes; modo "básico" (apps sem o runtime) não implementado.
+
+## 14. Roadmap
+
+* **Fase 2**: editores especializados (TextStyle, BorderRadius, Alignment 3×3, BoxConstraints), navegador
+  de ícones e assets, eventos com "criar handler", Positioned em Stack, drag da palette direto para o app,
+  extração de widget (assist do Analysis Server), copy/paste com imports, AOT do engine no VSIX.
+* **Fase 3**: temas (light/dark/M2/M3 sem alterar o app), viewport/MediaQuery, estados (WidgetState),
+  preview isolado (Widget Previewer), design-time data, navegação, state management, multi-seleção,
+  plugins com codecs/operações próprios, modo básico via Inspector para apps sem runtime.

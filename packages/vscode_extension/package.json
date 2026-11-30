@@ -1,0 +1,411 @@
+{
+  "name": "flutter-designer",
+  "displayName": "Flutter Designer",
+  "description": "Visual designer for Flutter that edits real Dart code and uses your running debug app as the design surface.",
+  "version": "0.1.0",
+  "publisher": "flutter-designer",
+  "license": "BSD-3-Clause",
+  "engines": {
+    "vscode": "^1.95.0"
+  },
+  "categories": [
+    "Visualization",
+    "Programming Languages",
+    "Debuggers"
+  ],
+  "keywords": [
+    "flutter",
+    "dart",
+    "designer",
+    "visual",
+    "ui builder"
+  ],
+  "main": "./out/src/extension.js",
+  "extensionDependencies": [
+    "Dart-Code.flutter"
+  ],
+  "activationEvents": [
+    "workspaceContains:pubspec.yaml",
+    "onDebugResolve:dart",
+    "onDebugAdapterProtocolTracker:dart"
+  ],
+  "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "flutterDesigner",
+          "title": "Flutter Designer",
+          "icon": "media/designer.svg"
+        }
+      ]
+    },
+    "views": {
+      "flutterDesigner": [
+        {
+          "id": "flutterDesigner.session",
+          "name": "Session"
+        },
+        {
+          "id": "flutterDesigner.palette",
+          "name": "Widgets"
+        },
+        {
+          "id": "flutterDesigner.widgetTree",
+          "name": "Widget Tree"
+        },
+        {
+          "id": "flutterDesigner.properties",
+          "name": "Properties",
+          "type": "webview"
+        }
+      ]
+    },
+    "viewsWelcome": [
+      {
+        "view": "flutterDesigner.session",
+        "contents": "No Flutter app is connected.\n[Start Design Session](command:flutterDesigner.startDesignSession)\nThe app runs in debug mode through a generated entrypoint; your lib/main.dart and release builds are untouched.\n[Attach to VM Service URI…](command:flutterDesigner.attach)"
+      }
+    ],
+    "commands": [
+      {
+        "command": "flutterDesigner.startDesignSession",
+        "title": "Start Design Session",
+        "category": "Flutter Designer",
+        "icon": "$(debug-start)"
+      },
+      {
+        "command": "flutterDesigner.enableProject",
+        "title": "Enable Designer in This Project",
+        "category": "Flutter Designer"
+      },
+      {
+        "command": "flutterDesigner.attach",
+        "title": "Attach to VM Service URI…",
+        "category": "Flutter Designer"
+      },
+      {
+        "command": "flutterDesigner.toggleMode",
+        "title": "Toggle RUN / DESIGN",
+        "category": "Flutter Designer",
+        "icon": "$(paintcan)"
+      },
+      {
+        "command": "flutterDesigner.designMode",
+        "title": "Enter Design Mode",
+        "category": "Flutter Designer",
+        "icon": "$(edit)"
+      },
+      {
+        "command": "flutterDesigner.runMode",
+        "title": "Enter Run Mode",
+        "category": "Flutter Designer",
+        "icon": "$(play)"
+      },
+      {
+        "command": "flutterDesigner.hotReload",
+        "title": "Hot Reload",
+        "category": "Flutter Designer",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "flutterDesigner.hotRestart",
+        "title": "Hot Restart",
+        "category": "Flutter Designer",
+        "icon": "$(debug-restart)"
+      },
+      {
+        "command": "flutterDesigner.selectParent",
+        "title": "Select Parent",
+        "category": "Flutter Designer",
+        "icon": "$(arrow-up)"
+      },
+      {
+        "command": "flutterDesigner.openSource",
+        "title": "Open in Source",
+        "category": "Flutter Designer",
+        "icon": "$(go-to-file)"
+      },
+      {
+        "command": "flutterDesigner.revealInDesigner",
+        "title": "Reveal in Designer",
+        "category": "Flutter Designer"
+      },
+      {
+        "command": "flutterDesigner.undo",
+        "title": "Undo Design Edit",
+        "category": "Flutter Designer",
+        "icon": "$(discard)"
+      },
+      {
+        "command": "flutterDesigner.redo",
+        "title": "Redo Design Edit",
+        "category": "Flutter Designer",
+        "icon": "$(redo)"
+      },
+      {
+        "command": "flutterDesigner.deleteWidget",
+        "title": "Delete Widget",
+        "category": "Flutter Designer",
+        "icon": "$(trash)"
+      },
+      {
+        "command": "flutterDesigner.duplicateWidget",
+        "title": "Duplicate Widget",
+        "category": "Flutter Designer"
+      },
+      {
+        "command": "flutterDesigner.wrapWith",
+        "title": "Wrap with…",
+        "category": "Flutter Designer"
+      },
+      {
+        "command": "flutterDesigner.unwrap",
+        "title": "Unwrap Widget",
+        "category": "Flutter Designer"
+      },
+      {
+        "command": "flutterDesigner.moveUp",
+        "title": "Move Up",
+        "category": "Flutter Designer",
+        "icon": "$(arrow-small-up)"
+      },
+      {
+        "command": "flutterDesigner.moveDown",
+        "title": "Move Down",
+        "category": "Flutter Designer",
+        "icon": "$(arrow-small-down)"
+      },
+      {
+        "command": "flutterDesigner.placeWidget",
+        "title": "Place in App…",
+        "category": "Flutter Designer",
+        "icon": "$(target)"
+      },
+      {
+        "command": "flutterDesigner.insertIntoSelection",
+        "title": "Insert into Selected Widget",
+        "category": "Flutter Designer",
+        "icon": "$(add)"
+      },
+      {
+        "command": "flutterDesigner.refreshPalette",
+        "title": "Refresh Widgets",
+        "category": "Flutter Designer",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "flutterDesigner.discoverPackage",
+        "title": "Discover Package Widgets",
+        "category": "Flutter Designer"
+      },
+      {
+        "command": "flutterDesigner.showLog",
+        "title": "Show Designer Log",
+        "category": "Flutter Designer"
+      }
+    ],
+    "menus": {
+      "view/title": [
+        {
+          "command": "flutterDesigner.toggleMode",
+          "when": "view == flutterDesigner.widgetTree && flutterDesigner.connected",
+          "group": "navigation@1"
+        },
+        {
+          "command": "flutterDesigner.selectParent",
+          "when": "view == flutterDesigner.widgetTree && flutterDesigner.connected",
+          "group": "navigation@2"
+        },
+        {
+          "command": "flutterDesigner.undo",
+          "when": "view == flutterDesigner.widgetTree && flutterDesigner.canUndo",
+          "group": "navigation@3"
+        },
+        {
+          "command": "flutterDesigner.redo",
+          "when": "view == flutterDesigner.widgetTree && flutterDesigner.canRedo",
+          "group": "navigation@4"
+        },
+        {
+          "command": "flutterDesigner.hotReload",
+          "when": "view == flutterDesigner.widgetTree && flutterDesigner.connected",
+          "group": "navigation@5"
+        },
+        {
+          "command": "flutterDesigner.refreshPalette",
+          "when": "view == flutterDesigner.palette",
+          "group": "navigation"
+        },
+        {
+          "command": "flutterDesigner.startDesignSession",
+          "when": "view == flutterDesigner.session && !flutterDesigner.connected",
+          "group": "navigation"
+        },
+        {
+          "command": "flutterDesigner.hotRestart",
+          "when": "view == flutterDesigner.session && flutterDesigner.connected",
+          "group": "navigation"
+        }
+      ],
+      "view/item/context": [
+        {
+          "command": "flutterDesigner.openSource",
+          "when": "view == flutterDesigner.widgetTree && viewItem =~ /designNode/",
+          "group": "inline@1"
+        },
+        {
+          "command": "flutterDesigner.moveUp",
+          "when": "view == flutterDesigner.widgetTree && viewItem =~ /designNode/",
+          "group": "1_move@1"
+        },
+        {
+          "command": "flutterDesigner.moveDown",
+          "when": "view == flutterDesigner.widgetTree && viewItem =~ /designNode/",
+          "group": "1_move@2"
+        },
+        {
+          "command": "flutterDesigner.wrapWith",
+          "when": "view == flutterDesigner.widgetTree && viewItem =~ /designNode/",
+          "group": "2_structure@1"
+        },
+        {
+          "command": "flutterDesigner.unwrap",
+          "when": "view == flutterDesigner.widgetTree && viewItem =~ /designNode/",
+          "group": "2_structure@2"
+        },
+        {
+          "command": "flutterDesigner.duplicateWidget",
+          "when": "view == flutterDesigner.widgetTree && viewItem =~ /designNode/",
+          "group": "2_structure@3"
+        },
+        {
+          "command": "flutterDesigner.deleteWidget",
+          "when": "view == flutterDesigner.widgetTree && viewItem =~ /designNode/",
+          "group": "3_delete@1"
+        },
+        {
+          "command": "flutterDesigner.placeWidget",
+          "when": "view == flutterDesigner.palette && viewItem =~ /paletteWidget/",
+          "group": "inline@1"
+        },
+        {
+          "command": "flutterDesigner.insertIntoSelection",
+          "when": "view == flutterDesigner.palette && viewItem =~ /paletteWidget/",
+          "group": "inline@2"
+        },
+        {
+          "command": "flutterDesigner.discoverPackage",
+          "when": "view == flutterDesigner.palette && viewItem == palettePackage",
+          "group": "inline"
+        }
+      ],
+      "editor/context": [
+        {
+          "command": "flutterDesigner.revealInDesigner",
+          "when": "editorLangId == dart && flutterDesigner.connected",
+          "group": "navigation@90"
+        }
+      ]
+    },
+    "keybindings": [
+      {
+        "command": "flutterDesigner.deleteWidget",
+        "key": "delete",
+        "when": "focusedView == flutterDesigner.widgetTree"
+      },
+      {
+        "command": "flutterDesigner.duplicateWidget",
+        "key": "ctrl+d",
+        "mac": "cmd+d",
+        "when": "focusedView == flutterDesigner.widgetTree"
+      },
+      {
+        "command": "flutterDesigner.undo",
+        "key": "ctrl+z",
+        "mac": "cmd+z",
+        "when": "focusedView == flutterDesigner.widgetTree"
+      },
+      {
+        "command": "flutterDesigner.redo",
+        "key": "ctrl+shift+z",
+        "mac": "cmd+shift+z",
+        "when": "focusedView == flutterDesigner.widgetTree"
+      },
+      {
+        "command": "flutterDesigner.moveUp",
+        "key": "ctrl+up",
+        "mac": "cmd+up",
+        "when": "focusedView == flutterDesigner.widgetTree"
+      },
+      {
+        "command": "flutterDesigner.moveDown",
+        "key": "ctrl+down",
+        "mac": "cmd+down",
+        "when": "focusedView == flutterDesigner.widgetTree"
+      },
+      {
+        "command": "flutterDesigner.toggleMode",
+        "key": "ctrl+alt+d",
+        "mac": "cmd+alt+d",
+        "when": "flutterDesigner.connected"
+      }
+    ],
+    "configuration": {
+      "title": "Flutter Designer",
+      "properties": {
+        "flutterDesigner.flutterSdkPath": {
+          "type": "string",
+          "default": "",
+          "description": "Flutter SDK folder. Empty: use Dart-Code's dart.flutterSdkPath, FLUTTER_ROOT or `flutter` on PATH."
+        },
+        "flutterDesigner.engine.path": {
+          "type": "string",
+          "default": "",
+          "description": "Path to a compiled designer_code_engine executable or to the designer_code_engine package folder (development). Empty: use the engine bundled with the extension."
+        },
+        "flutterDesigner.target": {
+          "type": "string",
+          "default": "lib/main.dart",
+          "description": "App entrypoint wrapped by the designer session."
+        },
+        "flutterDesigner.runtimePackagePath": {
+          "type": "string",
+          "default": "",
+          "description": "Path to the flutter_designer_runtime package used by 'Enable Designer in This Project'. Empty: bundled copy."
+        },
+        "flutterDesigner.extraRunArgs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "description": "Extra `flutter run` arguments for design sessions, e.g. [\"--no-enable-impeller\"] on machines without a D3D11/Metal/Vulkan device (Impeller has no software fallback)."
+        },
+        "flutterDesigner.deviceId": { "type": "string", "default": "", "description": "Device for design sessions (e.g. windows, chrome, emulator id). Empty: Dart-Code's selected device." },
+        "flutterDesigner.reloadWaitMs": {
+          "type": "number",
+          "default": 1200,
+          "description": "After saving, how long to wait for an on-save hot reload (Dart-Code) before triggering one explicitly."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "build": "tsc -p . && tsc -p webview && node esbuild.mjs",
+    "watch": "tsc -p . --watch",
+    "test": "npm run build && node --test \"out/test/unit/*.test.js\"",
+    "e2e": "tsc -p . && node out/test/e2e/mvpFlow.js",
+    "package": "vsce package --no-dependencies"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "@types/vscode": "^1.95.0",
+    "@types/ws": "^8.5.13",
+    "@vscode/test-electron": "^3.1.0",
+    "esbuild": "^0.24.0",
+    "typescript": "^5.7.0"
+  }
+}

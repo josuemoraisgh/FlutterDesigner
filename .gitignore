@@ -1,0 +1,15 @@
+# Dart / Flutter
+.dart_tool/
+build/
+.flutter-plugins
+.flutter-plugins-dependencies
+pubspec_overrides.yaml
+*.iml
+.idea/
+
+# Node / VS Code extension
+node_modules/
+packages/vscode_extension/out/
+packages/vscode_extension/engine/
+*.vsix
+.vscode-test/

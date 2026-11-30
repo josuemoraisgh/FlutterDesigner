@@ -26,6 +26,10 @@ abstract interface class AnalysisWorkspace {
   /// Current analysis session for [path].
   AnalysisSession sessionFor(String path);
 
+  /// Runs [query] against a session with all pending file changes applied,
+  /// retrying when files change concurrently (InconsistentAnalysisException).
+  Future<T> query<T>(String path, Future<T> Function(AnalysisSession session) query);
+
   /// Runs [action] while [path] reads as [content] (unsaved editor buffer or
   /// candidate edit). The previous state is restored afterwards.
   Future<T> withContent<T>(String path, String content, Future<T> Function() action);
@@ -78,6 +82,19 @@ class AnalyzerWorkspace implements AnalysisWorkspace {
 
   @override
   AnalysisSession sessionFor(String path) => _contextFor(path).currentSession;
+
+  @override
+  Future<T> query<T>(String path, Future<T> Function(AnalysisSession session) query) async {
+    final AnalysisContext context = _contextFor(_normalize(path));
+    for (int attempt = 0; ; attempt++) {
+      await context.applyPendingFileChanges();
+      try {
+        return await query(context.currentSession);
+      } on InconsistentAnalysisException {
+        if (attempt >= 3) rethrow;
+      }
+    }
+  }
 
   @override
   Future<ResolvedUnitResult> resolve(String path) async {

@@ -1,0 +1,17 @@
+name: sample_app
+description: Fixture project for designer_code_engine tests.
+publish_to: none
+version: 1.0.0
+
+environment:
+  sdk: ^3.13.0
+
+dependencies:
+  flutter:
+    sdk: flutter
+  material_ui: ^1.11.1
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/

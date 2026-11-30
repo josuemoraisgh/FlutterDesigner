@@ -1,0 +1,230 @@
+import { ChildProcess, spawn } from 'child_process';
+import * as fs from 'fs';
+import * as path from 'path';
+import { Logger } from '../logger';
+import { FramedJsonRpcClient, RpcError } from './framedJsonRpc';
+
+/** 1-based creation location inside a file, or an offset. */
+export type SourceTarget = { line: number; column: number } | { offset: number };
+
+export interface ValueDescriptor {
+  kind: string;
+  source?: string;
+  value?: unknown;
+  [key: string]: unknown;
+}
+
+export interface PropertyInfo {
+  name: string;
+  type: string;
+  editor: string;
+  hints?: Record<string, unknown>;
+  named?: boolean;
+  required: boolean;
+  nullable: boolean;
+  defaultValue?: string | null;
+  documentation?: string | null;
+  category: string;
+  hasArgument: boolean;
+  value?: ValueDescriptor;
+}
+
+export interface SlotInfo {
+  name: string;
+  kind: 'single' | 'list' | 'builder';
+  type: string;
+  required: boolean;
+  nullable: boolean;
+  occupied: boolean;
+  documentation?: string | null;
+  children?: Record<string, unknown>[];
+}
+
+export interface WidgetDescription {
+  path: string;
+  node: {
+    className: string;
+    constructor?: string | null;
+    displayName: string;
+    library?: string | null;
+    offset: number;
+    end: number;
+    line: number;
+    column: number;
+    kind: 'static' | 'conditional' | 'generated';
+    isConst: boolean;
+    hasExplicitConst: boolean;
+    documentation?: string | null;
+  };
+  parent: Record<string, unknown> | null;
+  properties: PropertyInfo[];
+  slots: SlotInfo[];
+  events: PropertyInfo[];
+  categories: string[];
+  limitations: string[];
+}
+
+export type EditResult =
+  | {
+      status: 'ok';
+      path: string;
+      label: string;
+      newContent: string;
+      edit: { offset: number; length: number; replacement: string };
+      formatted: boolean;
+      constRepaired: boolean;
+      anchor?: { offset: number; line: number; column: number };
+    }
+  | { status: 'noChange'; path: string; label: string }
+  | { status: 'needsDecision'; path: string; message: string; options: { id: string; label: string; description?: string }[] }
+  | { status: 'refused'; path: string; code: string; message: string; data?: any }
+  | { status: 'rejected'; path: string; label: string; message: string; diagnostics: { code: string; message: string; line: number; column: number }[] };
+
+export interface WidgetDefinitionInfo {
+  id: string;
+  className: string;
+  constructor?: string | null;
+  displayName: string;
+  category: string;
+  group: string;
+  source: 'sdk' | 'project' | 'package';
+  importId: string;
+  package?: string;
+  canWrap: boolean;
+  defaultSlot?: string;
+  icon?: string;
+  description?: string;
+  requiredInputs: { name: string; type: string; documentation?: string }[];
+}
+
+export interface Palette {
+  widgets: WidgetDefinitionInfo[];
+  packages: { name: string; version?: string; discovered: boolean; resolved: boolean }[];
+}
+
+/** The code engine operations used by the IDE (interface segregation: views
+ *  and the session depend on this, not on the process plumbing). */
+export interface CodeEngine {
+  describeWidget(file: string, content: string | undefined, target: SourceTarget): Promise<WidgetDescription>;
+  outline(file: string, content?: string): Promise<Record<string, unknown>>;
+  edit(file: string, content: string | undefined, operation: string, params: Record<string, unknown>): Promise<EditResult>;
+  palette(): Promise<Palette>;
+  discoverPackage(name: string): Promise<WidgetDefinitionInfo[]>;
+  wrappers(): Promise<WidgetDefinitionInfo[]>;
+  projectInfo(): Promise<Record<string, any>>;
+  generateEntrypoint(target?: string): Promise<{ path: string; relativePath: string; runtimeDependencyPresent: boolean }>;
+  filesChanged(files: string[]): Promise<void>;
+}
+
+/** How to launch the engine process. */
+export interface EngineLaunch {
+  command: string;
+  args: string[];
+  cwd?: string;
+}
+
+/**
+ * Resolves the engine launch command: an explicit executable or package
+ * folder, the AOT binary bundled in the extension, or the monorepo sources.
+ */
+export function resolveEngineLaunch(opts: { configured?: string; extensionPath: string; dartExecutable: string; dartSdk?: string }): EngineLaunch {
+  const sdkArgs = opts.dartSdk ? ['--sdk', opts.dartSdk] : [];
+  const exeName = process.platform === 'win32' ? 'designer_code_engine.exe' : 'designer_code_engine';
+  const candidates = [
+    opts.configured,
+    path.join(opts.extensionPath, 'engine', exeName),
+    path.join(opts.extensionPath, '..', 'designer_code_engine'),
+  ].filter((c): c is string => !!c);
+  for (const candidate of candidates) {
+    if (!fs.existsSync(candidate)) continue;
+    if (fs.statSync(candidate).isDirectory()) {
+      if (!fs.existsSync(path.join(candidate, 'pubspec.yaml'))) continue;
+      return { command: opts.dartExecutable, args: ['run', 'designer_code_engine', ...sdkArgs], cwd: candidate };
+    }
+    return { command: candidate, args: sdkArgs };
+  }
+  throw new Error('Flutter Designer code engine not found. Set "flutterDesigner.engine.path".');
+}
+
+/** Engine running as a child process speaking JSON-RPC on stdio. */
+export class CodeEngineProcess implements CodeEngine {
+  private constructor(
+    private readonly child: ChildProcess,
+    private readonly rpc: FramedJsonRpcClient,
+    private readonly logger: Logger,
+  ) {}
+
+  static async start(launch: EngineLaunch, projectRoot: string, dartSdk: string | undefined, logger: Logger): Promise<CodeEngineProcess> {
+    logger.info(`Starting code engine: ${launch.command} ${launch.args.join(' ')}${launch.cwd ? ` (in ${launch.cwd})` : ''}`);
+    const child = spawn(launch.command, launch.args, {
+      cwd: launch.cwd,
+      stdio: ['pipe', 'pipe', 'pipe'],
+      shell: process.platform === 'win32' && !launch.command.endsWith('.exe'),
+      windowsHide: true,
+    });
+    const rpc = new FramedJsonRpcClient((data) => child.stdin!.write(data), logger);
+    child.stdout!.on('data', (chunk: Buffer) => rpc.receive(chunk));
+    child.stderr!.on('data', (chunk: Buffer) => {
+      for (const line of chunk.toString().split(/\r?\n/)) if (line.trim()) logger.trace(line.trim());
+    });
+    child.on('exit', (code) => {
+      logger.warn(`Code engine exited (${code}).`);
+      rpc.close(`Code engine exited with code ${code}`);
+    });
+    child.on('error', (error) => {
+      logger.error('Failed to start the code engine', error);
+      rpc.close(error.message);
+    });
+    const engine = new CodeEngineProcess(child, rpc, logger);
+    const info = await rpc.request<Record<string, unknown>>('initialize', { projectRoot, sdkPath: dartSdk });
+    logger.info(`Code engine ${info.engineVersion} ready (protocol ${info.protocolVersion}).`);
+    return engine;
+  }
+
+  describeWidget(file: string, content: string | undefined, target: SourceTarget): Promise<WidgetDescription> {
+    return this.rpc.request('describeWidget', { file, content, target });
+  }
+
+  outline(file: string, content?: string): Promise<Record<string, unknown>> {
+    return this.rpc.request('outline', { file, content });
+  }
+
+  edit(file: string, content: string | undefined, operation: string, params: Record<string, unknown>): Promise<EditResult> {
+    return this.rpc.request('edit', { file, content, operation, params });
+  }
+
+  palette(): Promise<Palette> {
+    return this.rpc.request('palette');
+  }
+
+  discoverPackage(name: string): Promise<WidgetDefinitionInfo[]> {
+    return this.rpc.request('discoverPackage', { package: name });
+  }
+
+  wrappers(): Promise<WidgetDefinitionInfo[]> {
+    return this.rpc.request('wrappers');
+  }
+
+  projectInfo(): Promise<Record<string, any>> {
+    return this.rpc.request('projectInfo');
+  }
+
+  generateEntrypoint(target?: string): Promise<{ path: string; relativePath: string; runtimeDependencyPresent: boolean }> {
+    return this.rpc.request('generateEntrypoint', { target });
+  }
+
+  async filesChanged(files: string[]): Promise<void> {
+    await this.rpc.request('filesChanged', { files });
+  }
+
+  async dispose(): Promise<void> {
+    try {
+      await Promise.race([this.rpc.request('shutdown'), new Promise((r) => setTimeout(r, 2000))]);
+    } catch {
+      // Already gone.
+    }
+    this.child.kill();
+  }
+}
+
+export { RpcError };
