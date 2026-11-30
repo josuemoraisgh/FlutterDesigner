@@ -119,4 +119,51 @@ export async function run(): Promise<void> {
     }
     await vscode.debug.stopDebugging();
   }
+
+  // ---- Basic mode: a plain F5 session (no designer entrypoint) -----------
+  await until('previous session closed', () => api.sessions.state.kind === 'idle', 60000);
+  const folder = vscode.workspace.workspaceFolders?.[0];
+  const toolArgs = vscode.workspace.getConfiguration('flutterDesigner').get<string[]>('extraRunArgs', []);
+  try {
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      log(`basic mode: plain Flutter debug session (attempt ${attempt})…`);
+      await vscode.debug.startDebugging(folder, {
+        type: 'dart',
+        request: 'launch',
+        name: 'Plain F5',
+        program: path.join(app, 'lib', 'main.dart'),
+        cwd: app,
+        deviceId: 'windows',
+        toolArgs,
+      });
+      try {
+        await until(
+          'basic mode connection',
+          () => api.sessions.state.kind === 'connected' && api.sessions.state.detail.includes('basic mode'),
+          attempt < 3 ? 240000 : 480000,
+        );
+        break;
+      } catch (error) {
+        if (vscode.debug.activeDebugSession || attempt === 3) throw error; // app running but not connected: real failure
+        log('plain session ended before connecting (Windows build race?) — retrying');
+      }
+    }
+    const basic = api.sessions.session!;
+    assert.equal(basic.runtime.kind, 'inspector');
+    log(`basic mode connected: ${api.sessions.state.kind === 'connected' ? api.sessions.state.detail : ''}`);
+    const basicNodes = flatten(basic.tree?.roots ?? []);
+    assert.ok(basicNodes.some((n) => n.type === 'ElevatedButton'), 'Inspector summary tree');
+    await vscode.commands.executeCommand('flutterDesigner.designMode');
+    assert.equal(basic.mode, 'design');
+    const text = basicNodes.find((n) => n.label === '"Salvar"')!;
+    const picked = waitForEvent(basic.onDidChangeSelection, (s) => s?.node.label === '"Salvar"' && !!s.description, 60000, 'basic selection');
+    await basic.select({ id: text.id });
+    const state = (await picked)!;
+    log(`basic mode selected ${state.node.type} at line ${state.node.location!.line} with ${state.description!.properties.length} properties`);
+    await vscode.commands.executeCommand('flutterDesigner.runMode');
+    assert.equal(basic.mode, 'run');
+    log('✅ basic mode integration passed');
+  } finally {
+    await vscode.debug.stopDebugging();
+  }
 }

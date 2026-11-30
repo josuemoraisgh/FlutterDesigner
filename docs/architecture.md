@@ -193,6 +193,14 @@ conforme o arquivo/projeto (Flutter 3.47+ separou Material/Cupertino em pacotes)
   parâmetros obrigatórios — habilita o preview real e pré-preenche o prompt de inserção (nunca insere
   sozinho). Nomes de tipo nas expressões são qualificados para a biblioteca do widget.
 
+## 8.3 Modo básico (apps sem o runtime do designer)
+
+Ver [ADR 0009](adr/0009-basic-mode-flutter-inspector.md). A `DesignSession` depende da interface
+`DesignerRuntime`; o `InspectorRuntime` a implementa só com `ext.flutter.inspector.*` (modo de seleção
+nativo, eventos `navigate`, árvore resumida, `setSelectionById`, `screenshot`). Um F5 comum conecta
+sozinho em modo básico: selecionar, editar propriedades/eventos, hot reload, undo e preview funcionam;
+os recursos que dependem do runtime são escondidos ou recusados com uma mensagem clara.
+
 ## 9. Runtime bridge, segurança e release
 
 * Protocolo sobre o VM Service ([ADR 0004](adr/0004-protocol-over-vm-service.md)): nenhuma porta nova;
@@ -247,4 +255,4 @@ entradas da paleta sem tamanho visível (ex.: `Expanded(child: SizedBox())`) nã
   tema, converter widget (Row↔Column, animado, botões), design-time data.
 * **Fase 3 (restante)**: forçar M2/M3 e temas alternativos ao vivo (exige injeção abaixo do
   `MaterialApp`), estados de widget (WidgetState), adaptadores de state management, editor de
-  animações explícitas, plugins com codecs/operações próprios, modo básico via Inspector.
+  animações explícitas, plugins com codecs/operações próprios. (Modo básico via Inspector: feito.)

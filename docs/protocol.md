@@ -64,6 +64,25 @@ engine mapeia cada vizinho para o elemento da lista que o contém, preservando `
 Num arraste dentro do mesmo Stack, `node` é o filho direto do Stack que contém o que foi agarrado e
 `position` é o novo canto superior esquerdo.
 
+### Modo básico (sem o runtime do designer)
+
+Quando o app não tem o runtime ([ADR 0009](adr/0009-basic-mode-flutter-inspector.md)), a extensão usa só
+as extensões do Flutter Inspector, presentes em todo app em debug:
+
+| Uso no designer | Extensão / stream |
+|---|---|
+| raízes do projeto (para `createdByLocalProject`) | `ext.flutter.inspector.addPubRootDirectories` |
+| modo DESIGN/RUN | `ext.flutter.inspector.show {enabled}` |
+| seleção feita no app | evento `navigate` no stream `ToolEvent` (`fileUri`, `line`, `column`) |
+| árvore | `ext.flutter.inspector.getRootWidgetTree` (resumida, com `creationLocation`) + `disposeGroup` |
+| selecionar a partir da IDE | `ext.flutter.inspector.setSelectionById` |
+| tamanho do nó | `ext.flutter.inspector.getLayoutExplorerNode` |
+| preview | `ext.flutter.inspector.screenshot` |
+| fim do reload | retorno de `reloadSources` (não há evento `reassembled`) |
+
+Capacidades declaradas: `selection`, `tree`, `screenshot`. Os outros métodos falham com
+`RuntimeError('unsupported')`.
+
 ## 2. IDE ↔ code engine (v1.0.0)
 
 JSON-RPC 2.0 com framing `Content-Length` (estilo LSP) em stdin/stdout; logs em stderr. Requisições

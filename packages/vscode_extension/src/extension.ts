@@ -43,7 +43,7 @@ export function activate(context: vscode.ExtensionContext): FlutterDesignerApi {
   const previewCache = new Map<string, string | null>();
   const palettePreview = async (id: string): Promise<string | undefined> => {
     const session = sessions.session;
-    if (!session) return undefined;
+    if (!session || !session.runtime.capabilities.has('palettePreviews')) return undefined;
     if (previewCache.has(id)) return previewCache.get(id) ?? undefined;
     const shot = await session.runtime.renderPreview(id, 240);
     previewCache.set(id, shot.png ?? null);

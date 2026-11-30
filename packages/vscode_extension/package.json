@@ -522,7 +522,8 @@
     "watch": "tsc -p . --watch",
     "test": "npm run build && node --test \"out/test/unit/*.test.js\"",
     "e2e": "tsc -p . && node out/test/e2e/mvpFlow.js",
-    "package": "node scripts/package.mjs"
+    "package": "node scripts/package.mjs",
+    "e2e:basic": "tsc -p . && node out/test/e2e/basicMode.js"
   },
   "dependencies": {
     "ws": "^8.18.0"

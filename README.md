@@ -38,6 +38,7 @@ Validado ponta a ponta contra um app Windows real (Flutter 3.50.1 / Dart 3.14):
 | **Fase 3**: `@Preview` oficial na paleta; inspetor de tema ao vivo | engine + E2E |
 | **Fase 3**: converter `Row → Column` no app real (botões passam a empilhar); estático ↔ animado | E2E + engine |
 | **Fase 3**: rotas descobertas (`routes:`/`GoRoute`) → `pushNamed`; design-time data para previews | engine |
+| **Modo básico**: F5 comum (sem o runtime) → seleção pelo Inspector, editar → hot reload → UI, undo, preview | E2E básico + VS Code ("Plain F5") |
 
 Veja [docs/architecture.md](docs/architecture.md), [docs/protocol.md](docs/protocol.md), os [ADRs](docs/adr/) e [limitações conhecidas](docs/known-issues.md).
 
@@ -94,6 +95,7 @@ cd packages/vscode_extension && npm install && npm test
 
 # ponta a ponta (sobe o app de exemplo de verdade)
 cd packages/vscode_extension && npm run e2e -- --no-impeller        # --device windows (padrão)
+cd packages/vscode_extension && npm run e2e:basic -- --no-impeller  # modo básico: app com lib/main.dart normal
 
 # dentro de uma instância real do VS Code com Dart-Code
 cd packages/vscode_extension && npx tsc -p . && node out/test/vscode/runVsCodeTests.js --no-impeller

@@ -1,4 +1,5 @@
 import { Disposable, Emitter, Event } from '../events';
+import { DesignerRuntime, NodeTarget, RuntimeError } from './designerRuntime';
 import { Logger } from '../logger';
 import { VmEvent, VmService, VmServiceError } from '../vmService/vmServiceClient';
 import {
@@ -23,14 +24,8 @@ import {
   isCompatible,
 } from './protocol';
 
-/** Structured error returned by the runtime (`{code, message}`). */
-export class RuntimeError extends Error {
-  constructor(readonly code: string, message: string) {
-    super(message);
-  }
-}
-
-export type NodeTarget = { id: string } | (SourceLocation & { occurrence?: number });
+export { RuntimeError } from './designerRuntime';
+export type { NodeTarget } from './designerRuntime';
 
 /**
  * Typed client of the Flutter Designer runtime protocol.
@@ -40,7 +35,17 @@ export type NodeTarget = { id: string } | (SourceLocation & { occurrence?: numbe
  * client then fires [onRuntimeReady] with `restarted: true` so the session
  * can re-handshake and restore its state.
  */
-export class RuntimeClient implements Disposable {
+export class RuntimeClient implements DesignerRuntime {
+  readonly kind = 'designer' as const;
+  private _capabilities = new Set<string>([
+    'selection', 'hover', 'tree', 'placement', 'dragMove', 'keyboard', 'screenshot', 'palettePreviews', 'viewport', 'theme',
+    'reassembleEvents',
+  ]);
+
+  get capabilities(): ReadonlySet<string> {
+    return this._capabilities;
+  }
+
   private isolateId: string | undefined;
   private readonly subscriptions: Disposable[] = [];
   private readonly emitters: Emitter<any>[] = [];

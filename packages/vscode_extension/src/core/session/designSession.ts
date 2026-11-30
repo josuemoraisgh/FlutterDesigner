@@ -16,11 +16,11 @@ import {
   SourceLocation,
   ViewportConfig,
 } from '../runtime/protocol';
-import { NodeTarget, RuntimeClient } from '../runtime/runtimeClient';
+import { DesignerRuntime, NodeTarget } from '../runtime/designerRuntime';
 import { DocumentStore, UserInteraction } from './ports';
 
 export interface SessionDeps {
-  runtime: RuntimeClient;
+  runtime: DesignerRuntime;
   engine: CodeEngine;
   documents: DocumentStore;
   reload: ReloadCoordinator;
@@ -111,7 +111,7 @@ export class DesignSession implements Disposable {
     return this.deps.history;
   }
 
-  get runtime(): RuntimeClient {
+  get runtime(): DesignerRuntime {
     return this.deps.runtime;
   }
 

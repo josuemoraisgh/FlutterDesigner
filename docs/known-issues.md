@@ -24,8 +24,11 @@ o harness E2E faz retry automático). Se persistir: `flutter clean`.
 * "Extract as Widget…" depende do Dart-Code (Analysis Server) para pedir o nome e aplicar o refactoring.
 * Nós dentro de `for`/spread/`if-else`: propriedades editáveis (template), mas excluir/duplicar são
   recusados — edite o construto no código.
-* Apps iniciados sem o entrypoint do designer: a extensão detecta e orienta, mas não oferece modo "básico"
-  via Inspector.
+* Apps iniciados sem o entrypoint do designer funcionam em **modo básico** (Flutter Inspector): sem
+  overlay próprio, inserção por clique no app, arrastar para mover, atalhos de teclado no app,
+  multi-seleção, viewport, previews da paleta e inspetor de tema. Para tudo isso, use "Start Design
+  Session". No modo básico, uma edição salva com o hot-reload-on-save do Dart-Code ativo pode gerar dois
+  reloads (o modo básico não recebe eventos de reassemble do app).
 * O `.vsix` (`npm run package`) inclui o engine AOT e uma cópia do runtime; ao habilitar um projeto, a
   dependência `path:` aponta para essa cópia (muda a cada versão da extensão) até o runtime ser publicado.
 * A extensão é publicada sem licença definida (`--skip-license`): escolha a licença do projeto.

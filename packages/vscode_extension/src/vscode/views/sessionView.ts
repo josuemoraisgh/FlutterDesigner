@@ -66,7 +66,8 @@ export class SessionStatus implements vscode.TreeDataProvider<Row>, vscode.Dispo
       this.viewportItem.text = `$(device-mobile) ${v?.width ? `${v.width}×${v.height}` : 'Window'}${v?.brightness === 'dark' ? ' ☾' : ''}${v?.textScale && v.textScale !== 1 ? ` A×${v.textScale}` : ''}`;
       this.viewportItem.tooltip = 'Flutter Designer: emulated viewport (size, rotation, text scale, brightness)';
       this.viewportItem.command = 'flutterDesigner.viewport';
-      this.viewportItem.show();
+      if (this.session?.runtime.capabilities.has('viewport')) this.viewportItem.show();
+      else this.viewportItem.hide();
     } else {
       this.statusItem.hide();
       this.viewportItem.hide();
@@ -101,6 +102,14 @@ export class SessionStatus implements vscode.TreeDataProvider<Row>, vscode.Dispo
         { label: 'Hot Restart', icon: 'debug-restart', command: { command: 'flutterDesigner.hotRestart', title: 'Hot Restart' } },
         { label: 'Designer Log', icon: 'output', command: { command: 'flutterDesigner.showLog', title: 'Log' } },
       );
+      if (this.session.runtime.kind === 'inspector') {
+        rows.splice(1, 0, {
+          label: 'Basic mode',
+          description: 'select & edit only — click for the full designer',
+          icon: 'info',
+          command: { command: 'flutterDesigner.startDesignSession', title: 'Start Design Session' },
+        });
+      }
     }
     return rows;
   }

@@ -5,6 +5,8 @@ import { EditHistory } from '../core/history/editHistory';
 import { Logger, describeError } from '../core/logger';
 import { ReloadCoordinator, VmServiceHotReloader } from '../core/reload/hotReload';
 import { IncompatibleProtocolError } from '../core/runtime/protocol';
+import { DesignerRuntime } from '../core/runtime/designerRuntime';
+import { InspectorRuntime } from '../core/runtime/inspectorRuntime';
 import { RuntimeClient } from '../core/runtime/runtimeClient';
 import { DesignSession } from '../core/session/designSession';
 import { UserInteraction } from '../core/session/ports';
@@ -32,7 +34,7 @@ export class SessionManager implements vscode.Disposable {
   private readonly disposables: vscode.Disposable[] = [];
   private readonly engines = new Map<string, Promise<CodeEngineProcess>>();
   private current:
-    | { session: DesignSession; runtime: RuntimeClient; vm: VmServiceClient; reloader: VmServiceHotReloader; debugSession?: vscode.DebugSession }
+    | { session: DesignSession; runtime: DesignerRuntime; vm: VmServiceClient; reloader: VmServiceHotReloader; debugSession?: vscode.DebugSession }
     | undefined;
   private _state: ConnectionState = { kind: 'idle' };
   readonly history = new EditHistory();
@@ -103,13 +105,23 @@ export class SessionManager implements vscode.Disposable {
     }
     this.setState({ kind: 'connecting', detail: 'Connecting to the app…' });
     let vm: VmServiceClient | undefined;
-    let runtime: RuntimeClient | undefined;
+    let runtime: DesignerRuntime | undefined;
     try {
       vm = await VmServiceClient.connect(vmServiceUri, this.logger);
       runtime = new RuntimeClient(vm, this.logger);
       if (!(await runtime.attach())) {
         this.setState({ kind: 'connecting', detail: 'Waiting for the designer runtime…' });
-        await runtime.waitUntilReady(debugSession?.configuration.flutterDesigner ? 120000 : 20000);
+        const designerLaunch = debugSession?.configuration.flutterDesigner === true;
+        try {
+          await runtime.waitUntilReady(designerLaunch ? 120000 : 6000);
+        } catch (error) {
+          if (designerLaunch) throw error;
+          // Plain F5 app: fall back to basic mode (Flutter Inspector only).
+          runtime.dispose();
+          runtime = new InspectorRuntime(vm, this.logger);
+          this.setState({ kind: 'connecting', detail: 'No designer runtime — connecting in basic mode…' });
+          if (!(await runtime.attach())) await runtime.waitUntilReady(60000);
+        }
       }
       const engine = await this.engineFor(projectRoot);
       const vmReloader = new VmServiceHotReloader(vm, () => runtime!.currentIsolateId, this.logger);
@@ -124,6 +136,8 @@ export class SessionManager implements vscode.Disposable {
           debugSession && onSaveConfigured
             ? vscode.workspace.getConfiguration('flutterDesigner').get<number>('reloadWaitMs', 1200)
             : 0,
+          30000,
+          () => runtime!.capabilities.has('reassembleEvents'),
         ),
         history: this.history,
         ui: this.ui,
@@ -133,7 +147,8 @@ export class SessionManager implements vscode.Disposable {
       this.current = { session, runtime, vm, reloader: vmReloader, debugSession };
       vm.onClose(() => this.disconnect('The app disconnected.'));
       await session.start();
-      this.setState({ kind: 'connected', detail: `${projectRoot.split(/[\\/]/).pop()} — ${debugSession?.name ?? 'attached'}` });
+      const basic = runtime.kind === 'inspector' ? ' · basic mode (Flutter Inspector)' : '';
+      this.setState({ kind: 'connected', detail: `${projectRoot.split(/[\\/]/).pop()} — ${debugSession?.name ?? 'attached'}${basic}` });
       this.sessionEmitter.fire(session);
     } catch (error) {
       if (error instanceof IncompatibleProtocolError) {

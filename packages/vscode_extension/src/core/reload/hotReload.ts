@@ -68,6 +68,12 @@ export class ReloadCoordinator {
     private readonly logger: Logger,
     private readonly waitForOnSaveReloadMs: () => number,
     private readonly reloadTimeoutMs = 30000,
+    /**
+     * False when the runtime cannot report reassembles (basic mode): the
+     * `reloadSources` service / DAP request only returns after flutter_tools
+     * reassembled the app, so completion of the call is the signal.
+     */
+    private readonly hasReassembleEvents: () => boolean = () => true,
   ) {}
 
   /** Call right after saving; resolves when the app shows the new code. */
@@ -86,6 +92,11 @@ export class ReloadCoordinator {
   }
 
   async reloadAndWait(): Promise<void> {
+    if (!this.hasReassembleEvents()) {
+      await this.reloader.reload('designer edit');
+      this.logger.trace('reload complete (call returned)');
+      return;
+    }
     const done = waitForEvent(this.reassembled, () => true, this.reloadTimeoutMs, 'reassemble after reload');
     try {
       await this.reloader.reload('designer edit');
