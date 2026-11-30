@@ -156,6 +156,10 @@ class DesignerServiceExtensions {
       'selection': selected == null ? null : controller.describe(selected),
       'placement': controller.placement?.token,
       'viewport': controller.viewport.value?.toJson(),
+      'session': <String, Object?>{
+        'kind': controller.component == null ? 'application' : 'component',
+        'component': ?controller.component,
+      },
     };
   }
 

@@ -10,6 +10,8 @@ import 'analysis/analysis_workspace.dart';
 import 'analysis/flutter_types.dart';
 import 'binding/binding_model.dart';
 import 'binding/binding_service.dart';
+import 'components/component_host_generator.dart';
+import 'components/component_index.dart';
 import 'edits/edit_operation.dart';
 import 'edits/edit_transaction.dart';
 import 'edits/formatting.dart';
@@ -39,7 +41,7 @@ import 'values/codecs.dart';
 import 'values/value_codec.dart';
 
 /// Engine version reported in the handshake.
-const String engineVersion = '0.1.0';
+const String engineVersion = '0.2.0';
 
 /// Version of the IDE <-> engine JSON-RPC API.
 const String engineProtocolVersion = '1.0.0';
@@ -299,6 +301,34 @@ class DesignerCodeEngine {
     final Map<String, Object?> previews = await generatePreviews();
     return <String, Object?>{...entrypoints.generate(_project, target: target), 'previews': previews};
   }
+
+  /// Component Session (§10–§15): generates the host that runs one widget
+  /// class (or `@Preview` function) in isolation, then the palette previews
+  /// it imports. Nothing is written when the component cannot be built
+  /// (`ok: false` with `missing` / `problems`).
+  Future<Map<String, Object?>> generateComponentHost(ComponentHostRequest request) async {
+    final Map<String, Object?> host = await ComponentHostGenerator(
+      workspace: workspace,
+      project: _project,
+      stateApis: _bindings.stateApis,
+    ).generate(ComponentHostRequest(
+      file: _path(request.file),
+      name: request.name,
+      environment: request.environment,
+      scenario: request.scenario,
+      arguments: request.arguments,
+      constructor: request.constructor,
+    ));
+    if (host['ok'] != true) return host;
+    final Map<String, Object?> previews = await generatePreviews();
+    return <String, Object?>{...host, 'previews': <String, Object?>{'count': previews['count'], 'dropped': previews['dropped']}};
+  }
+
+  /// The project's component index (§8/§9), optionally filtered.
+  Future<List<Map<String, Object?>>> components({String? query, String? file}) => workspace.query(
+    p.join(_project.root, 'lib'),
+    (AnalysisSession session) => ComponentIndex(project: _project, registry: registry).list(session, query: query, file: file == null ? null : _path(file)),
+  );
 
   Future<Map<String, Object?>> generatePreviews() =>
       PreviewGenerator(workspace: workspace, project: _project, registry: registry).generate();

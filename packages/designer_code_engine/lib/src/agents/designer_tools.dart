@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:path/path.dart' as p;
 
 import '../binding/recipes/recipe_catalog.dart';
+import '../components/component_host_generator.dart';
 import '../binding/recipes/state_recipe.dart';
 import '../engine.dart';
 import '../project/package_profiles.dart';
@@ -19,6 +20,8 @@ List<McpTool<AgentWorkspace>> designerTools() => <McpTool<AgentWorkspace>>[
   const OutlineTool(),
   const DescribeWidgetTool(),
   const PaletteTool(),
+  const ComponentsTool(),
+  const ComponentHostTool(),
   const BindingsTool(),
   const EventActionsTool(),
   const EditTool(),
@@ -42,6 +45,9 @@ Workflow:
    would add analysis errors is refused and nothing is written; the running app hot-reloads.
    Use `dryRun: true` to preview the change.
 5. `screenshot` to check the result; `select_widget` to show the user which widget you mean.
+6. `components` lists the project's own widget classes (file, kind, inheritance, required parameters,
+   whether they can run alone); `component_host` prepares one to run in isolation (Component Session) and
+   says which design-time values or dependencies it still needs.
 
 The user keeps full control in VS Code (properties panel, undo, the code itself). Files with unsaved editor
 changes are never overwritten. Output is plain Dart that follows Flutter's own idioms.''';
@@ -295,6 +301,89 @@ class PaletteTool extends McpTool<AgentWorkspace> {
     if (group != null && w['group'] != group && w['category'] != group && w['package'] != group) return false;
     if (query.isEmpty) return true;
     return '${w['displayName']} ${w['category']} ${w['id']}'.toLowerCase().contains(query);
+  }
+}
+
+class ComponentsTool extends McpTool<AgentWorkspace> {
+  const ComponentsTool();
+
+  @override
+  String get name => 'components';
+  @override
+  String get title => 'Project components';
+  @override
+  String get description =>
+      "The project's widget classes (and local packages'): file and line, kind (component, screen, layout…), "
+      'superclasses, constructor parameters, whether it can run alone with generated design-time values '
+      '(previewable; otherwise `missing` lists the parameters that need values) and its scenarios. '
+      'Filter with query (name, package, file, kind) or file.';
+  @override
+  Map<String, Object?> get inputSchema => _object(<String, Object?>{
+    'query': <String, Object?>{'type': 'string'},
+    'file': _file,
+  });
+
+  @override
+  Future<McpToolResult> call(Map<String, Object?> arguments, AgentWorkspace context) async {
+    final List<Map<String, Object?>> components = await context.engine.components(
+      query: arguments['query'] as String?,
+      file: arguments['file'] as String?,
+    );
+    return McpToolResult.json(<String, Object?>{
+      'count': components.length,
+      'components': <Object?>[
+        for (final Map<String, Object?> c in components.take(150))
+          <String, Object?>{
+            for (final MapEntry<String, Object?> e in c.entries)
+              if (e.key != 'id') e.key: e.value is String && e.key == 'file' ? p.relative(e.value! as String, from: context.engine.project.root).replaceAll(r'\', '/') : e.value,
+          },
+      ],
+      if (components.length > 150) 'truncated': true,
+    });
+  }
+}
+
+class ComponentHostTool extends McpTool<AgentWorkspace> {
+  const ComponentHostTool();
+
+  @override
+  String get name => 'component_host';
+  @override
+  String get title => 'Prepare a component to run alone';
+  @override
+  String get description =>
+      'Generates the Component Session entrypoint (.dart_tool/flutter_designer/component_main.dart) that runs ONE '
+      'widget class in isolation inside a Material/Cupertino/minimal host, with design-time values for its '
+      'required parameters. Returns ok, the values used, `missing` parameters (pass them in `arguments` as Dart '
+      'expressions), `requirements` (dependencies the widget reads from the tree, e.g. context.watch<T>()) and the '
+      "scenarios. The user runs it from VS Code (▶ Preview / ✎ Design above the class). Never writes lib/.";
+  @override
+  Map<String, Object?> get inputSchema => _object(<String, Object?>{
+    'file': _file,
+    'name': <String, Object?>{'type': 'string', 'description': 'Widget class (or @Preview function) name.'},
+    'environment': <String, Object?>{'type': 'string', 'enum': <String>['auto', 'material', 'cupertino', 'minimal']},
+    'scenario': <String, Object?>{'type': 'string'},
+    'arguments': <String, Object?>{
+      'type': 'object',
+      'additionalProperties': <String, Object?>{'type': 'string'},
+      'description': 'Design-time values: parameter name -> Dart expression.',
+    },
+  }, required: <String>['file', 'name']);
+
+  @override
+  Future<McpToolResult> call(Map<String, Object?> arguments, AgentWorkspace context) async {
+    final Map<String, Object?> result = await context.engine.generateComponentHost(ComponentHostRequest(
+      file: arguments.string('file'),
+      name: arguments.string('name'),
+      environment: (arguments['environment'] as String?) ?? 'auto',
+      scenario: arguments['scenario'] as String?,
+      arguments: <String, String>{
+        if (arguments['arguments'] is Map)
+          for (final MapEntry<Object?, Object?> e in (arguments['arguments']! as Map).entries) '${e.key}': '${e.value}',
+      },
+    ));
+    result.remove('content');
+    return McpToolResult.json(result);
   }
 }
 

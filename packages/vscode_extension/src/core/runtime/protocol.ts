@@ -39,7 +39,22 @@ export const Events = {
   moveRequested: 'moveRequested',
   actionRequested: 'actionRequested',
   reassembled: 'reassembled',
+  componentError: 'componentError',
 } as const;
+
+/** Application Session (the app's main) or Component Session (one widget in isolation). */
+export interface SessionInfo {
+  kind: 'application' | 'component';
+  component?: string;
+}
+
+/** A previewed component threw while building. */
+export interface ComponentErrorEvent {
+  component: string;
+  message: string;
+  library?: string | null;
+  stack?: string | null;
+}
 
 export type DesignerMode = 'run' | 'design';
 
@@ -87,6 +102,7 @@ export interface NodeDetails extends NodeRef {
 export interface HandshakeResult {
   protocolVersion: string;
   runtimeVersion: string;
+  session?: SessionInfo;
   flutterVersion?: string | null;
   dartVersion?: string | null;
   platform: string;

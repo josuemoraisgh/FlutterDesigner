@@ -50,6 +50,9 @@ class LibraryFamilyResolver {
     return publicLibraryFor(importId);
   }
 
+  /// Public form of [_family]: `flutter:material` for any Material library.
+  static String familyOf(String importIdOrUri) => _family(importIdOrUri);
+
   /// Family of an id or URI (`package:flutter/src/rendering/flex.dart` ->
   /// widgets), or the id itself when it is not a Flutter family.
   static String _family(String importId) {
@@ -157,5 +160,30 @@ class FileNameQualifier implements NameQualifier {
       n++;
     }
     return prefix;
+  }
+}
+
+/// Qualifies every class with a per-library prefix (no conflicts possible)
+/// and records the imports to emit.
+class PrefixingQualifier implements NameQualifier {
+  PrefixingQualifier(this.families);
+
+  final LibraryFamilyResolver families;
+
+  /// Import URI -> prefix.
+  final Map<String, String> imports = <String, String>{};
+
+  @override
+  String qualify(String className, {required String importId}) {
+    final String uri = families.resolve(importId, const <String>[]);
+    final String prefix = imports.putIfAbsent(uri, () => 'p${imports.length}');
+    return '$prefix.$className';
+  }
+
+  @override
+  void require(String name, {required String importId}) {
+    // Extensions stay applicable through prefixed imports.
+    final String uri = families.resolve(importId, const <String>[]);
+    imports.putIfAbsent(uri, () => 'p${imports.length}');
   }
 }

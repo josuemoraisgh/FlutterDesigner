@@ -10,7 +10,6 @@ import '../edits/validation.dart';
 import '../registry/template_builder.dart';
 import '../registry/widget_definition.dart';
 import '../registry/widget_registry.dart';
-import '../values/value_codec.dart';
 import 'project_info.dart';
 
 /// Generates `.dart_tool/flutter_designer/palette_previews.dart`: one factory
@@ -105,7 +104,7 @@ class PreviewGenerator {
   }
 
   _Rendered _render(List<WidgetDefinition> definitions, Set<String> nonConst) {
-    final _PrefixingQualifier names = _PrefixingQualifier(LibraryFamilyResolver(project));
+    final PrefixingQualifier names = PrefixingQualifier(LibraryFamilyResolver(project));
     final StringBuffer entries = StringBuffer();
     final Map<String, (int, int)> ranges = <String, (int, int)>{};
     final List<(String, int, int)> relative = <(String, int, int)>[];
@@ -199,29 +198,4 @@ class _Rendered {
 
   final String content;
   final Map<String, (int, int)> ranges;
-}
-
-/// Qualifies every class with a per-library prefix (no conflicts possible)
-/// and records the imports to emit.
-class _PrefixingQualifier implements NameQualifier {
-  _PrefixingQualifier(this.families);
-
-  final LibraryFamilyResolver families;
-
-  /// Import URI -> prefix.
-  final Map<String, String> imports = <String, String>{};
-
-  @override
-  String qualify(String className, {required String importId}) {
-    final String uri = families.resolve(importId, const <String>[]);
-    final String prefix = imports.putIfAbsent(uri, () => 'p${imports.length}');
-    return '$prefix.$className';
-  }
-
-  @override
-  void require(String name, {required String importId}) {
-    // Extensions stay applicable through prefixed imports.
-    final String uri = families.resolve(importId, const <String>[]);
-    imports.putIfAbsent(uri, () => 'p${imports.length}');
-  }
 }

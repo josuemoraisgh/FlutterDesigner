@@ -12,7 +12,7 @@ decidir, rodada a rodada, o que atacar.
 **Legenda:** 🔴 aberta · 🟡 parcial · 🟢 resolvida · ⚪ por decisão (comportamento intencional;
 registrado para revisão).
 
-Estado da base: branch `feature/generic-integrations` (30/11/2026), sobre o commit `0f1263c`.
+Estado da base: branch `feature/component-designer` (30/11/2026), sobre o commit `2ac9732`.
 
 ## Resumo
 
@@ -62,6 +62,15 @@ Estado da base: branch `feature/generic-integrations` (30/11/2026), sobre o comm
 | L-042 | Dependências | `pub get` automático depende de `flutterDesigner.autoPubGet` e de rede/cache; falhas só no log | 🟡 |
 | L-043 | Edição | Editor de objeto genérico exige classe `const`/`@immutable` sem posicionais obrigatórios | ⚪ |
 | L-044 | Integração | Inspector, Widget Preview e Sidebar oficiais ainda não estão dentro do designer | 🔴 |
+| L-045 | Componentes | Sem ambiente "Application Context" (reusar providers e inicialização do app) | 🔴 |
+| L-046 | Componentes | O host usa o tema padrão, não o tema do app | 🔴 |
+| L-047 | Componentes | Valores digitados para parâmetros sem valor não são salvos no `flutter_designer.yaml` | 🔴 |
+| L-048 | Componentes | Sem favoritos (só recentes) e sem grafo de componentes | 🔴 |
+| L-049 | Componentes | Diagnóstico de dependências olha só a classe do componente e lookups deduzidos dos pacotes | 🟡 |
+| L-050 | Componentes | Do `@Preview` só valem `name` e `wrapper`; cenários `@Preview` fora do índice | 🔴 |
+| L-051 | Componentes | Componente de pacote local só roda se o pacote tiver as pastas de plataforma | 🔴 |
+| L-052 | Componentes | Preview, Design e Debug são todos sessões de debug (mudam só o modo inicial e o foco) | ⚪ |
+| L-053 | Componentes | Trocar de componente exige um novo `flutter run` | 🔴 |
 | L-E01 | Ambiente | Impeller sem fallback de software (RDP/VM sem D3D11) | ⚪ externo |
 | L-E02 | Ambiente | Corrida no build nativo Windows (C1083) | ⚪ externo |
 
@@ -78,7 +87,7 @@ membros locais da origem. Transação atômica com rollback dos dois.
 O painel mostra aninhamento até 2 níveis (`Text › style › …`), e `copyWith` só no último nível.
 **Caminho:** carregar níveis sob demanda ao expandir, e `copyWith` encadeado.
 
-### L-003 — Editor de objeto para lista fixa de tipos · 🟢 30/11/2026 (branch `feature/generic-integrations`)
+### L-003 — Editor de objeto para lista fixa de tipos · 🟢 30/11/2026 (commit `2ac9732`)
 Só TextStyle, BoxDecoration, InputDecoration, bordas, BoxShadow, Offset e Size tinham editor de objeto.
 **Resolvido:** `CompositeTypes.isEditable` aceita qualquer classe de valor do projeto, de pacotes ou do
 SDK (concreta, não widget, construtor com parâmetros nomeados, `const` ou `@immutable`). Recursos
@@ -127,7 +136,7 @@ São gerados ao iniciar a sessão; widgets novos do projeto pedem "Refresh Palet
 tamanho visível (por exemplo, `Expanded(child: SizedBox())`) ficam sem imagem.
 **Caminho:** regenerar ao salvar arquivos do projeto; moldura mínima para itens sem tamanho.
 
-### L-013 — Pacotes do pubspec sob demanda · 🟢 30/11/2026 (branch `feature/generic-integrations`)
+### L-013 — Pacotes do pubspec sob demanda · 🟢 30/11/2026 (commit `2ac9732`)
 Os widgets de uma dependência só entravam na paleta depois de "Discover" manual.
 **Resolvido:** o registro descobre sozinho os widgets de todas as dependências diretas, em todas as
 bibliotecas públicas de cada pacote. Um pacote novo no `pubspec` é resolvido e analisado
@@ -150,7 +159,7 @@ O handshake do modo básico não informa as versões de Flutter e Dart.
 
 ## State management e data binding
 
-### L-017 — Provider só com ChangeNotifier · 🟢 30/11/2026 (branch `feature/generic-integrations`)
+### L-017 — Provider só com ChangeNotifier · 🟢 30/11/2026 (commit `2ac9732`)
 **Resolvido:** os tipos vêm do que o app registra de fato (`create:`/`value:` de qualquer widget
 provedor; registros genéricos de qualquer pacote), sem exigir superclasse.
 `context.watch<AuthService>()` aparece para uma classe comum.
@@ -163,18 +172,18 @@ provedor; registros genéricos de qualquer pacote), sem exigir superclasse.
 As ações de método pedem só os parâmetros obrigatórios.
 **Caminho:** formulário de argumentos com os opcionais.
 
-### L-020 — Outras abordagens de estado · 🟢 30/11/2026 (branch `feature/generic-integrations`)
+### L-020 — Outras abordagens de estado · 🟢 30/11/2026 (commit `2ac9732`)
 **Resolvido sem tecnologia codificada:** GetX (`Get.find` + `Obx`), MobX (`Observer`), signals
 (`SignalBuilder`), get_it (`GetIt.I.get`), flutter_modular 7 (`inject`, `context.watch` da página),
 Riverpod (`ref.watch`/`read`/`invalidate`), Bloc (`state`, `add(Evento())`) e o SDK (`Listenable`,
 `Stream`, `Future`). Tudo deduzido pela forma das APIs; testado com os pacotes reais.
 
-### L-021 — Binding restrito · 🟢 30/11/2026 (branch `feature/generic-integrations`)
+### L-021 — Binding restrito · 🟢 30/11/2026 (commit `2ac9732`)
 **Resolvido:** acessores `X.of(context)`/`*Of(context)` e extensões de `BuildContext` do projeto, das
 dependências e do SDK. Membros de qualquer tipo, até 3 níveis, só por caminhos que levam ao tipo de
 destino, com filtros de ruído (ver L-039 e L-041).
 
-### L-022 — Integrações codificadas · 🟢 30/11/2026 (branch `feature/generic-integrations`)
+### L-022 — Integrações codificadas · 🟢 30/11/2026 (commit `2ac9732`)
 **Resolvido:** nenhuma tecnologia está no código. A dedução é genérica
 ([ADR 0012](adr/0012-dependency-inference.md)). Receitas em `flutter_designer.yaml` (do projeto ou de
 um pacote) existem só para corrigir ou acrescentar; o catálogo embutido está vazio.
@@ -238,7 +247,7 @@ Ao habilitar um projeto, a dependência `path:` aponta para a cópia do runtime 
 muda a cada versão.
 **Caminho:** publicar `flutter_designer_runtime` no pub.dev.
 
-### L-036 — Licença · 🟢 30/11/2026 (branch `feature/generic-integrations`)
+### L-036 — Licença · 🟢 30/11/2026 (commit `2ac9732`)
 **Resolvido:** BSD-3-Clause ([ADR 0013](adr/0013-official-tools-by-composition.md)), com `LICENSE` na
 raiz e nos três pacotes; o VSIX não pula mais a licença.
 
@@ -282,6 +291,48 @@ valor sem essas marcas continuam em expressão (`fx`).
 ### L-044 — Inspector, Widget Preview e Sidebar fora do designer · 🔴
 Decidido: composição ([ADR 0013](adr/0013-official-tools-by-composition.md)). Plano:
 [plans/official-tools-integration.md](plans/official-tools-integration.md).
+
+## Component Designer
+
+### L-045 — Sem "Application Context" · 🔴
+O host oferece Material, Cupertino e Minimal (§27). Quando o componente lê dependências da árvore
+(`context.watch<T>()`, `ref.watch(...)`), o designer avisa o que falta (§29) e o usuário fornece com
+`wrappers:` no `flutter_designer.yaml`. Ainda não há o modo que reaproveita a inicialização real do
+app (providers do `runApp`, `main()`).
+
+### L-046 — Tema padrão no host · 🔴
+`MaterialApp`/`CupertinoApp` do host usam o tema padrão. Para usar o tema do app hoje: um wrapper
+(`Theme(data: appTheme, child: $child)`) no `flutter_designer.yaml`.
+
+### L-047 — Valores digitados não são salvos · 🔴
+Quando falta valor para um parâmetro obrigatório, a extensão pergunta uma expressão Dart e roda.
+O valor vale só para aquela execução; para guardar, escreva em `widgets › designTimeData`.
+
+### L-048 — Sem favoritos e sem grafo · 🔴
+A busca de componentes mostra os recentes primeiro (§51). Favoritos e o grafo de componentes (§50)
+ainda não existem.
+
+### L-049 — Diagnóstico de dependências parcial · 🟡
+Olha o código da própria classe (e do seu `State`) e reconhece os lookups que o designer deduziu dos
+pacotes. Não segue widgets auxiliares de outros arquivos nem `X.of(context)` de InheritedWidgets do
+projeto.
+
+### L-050 — `@Preview` parcial · 🔴
+Funções `@Preview` viram cenários do componente que constroem e podem rodar sozinhas; o `wrapper:`
+é aplicado. `theme`, `brightness`, `size`, `textScaleFactor` e `localizations` são ignorados, e esses
+cenários não aparecem no campo `scenarios` do índice (só no `componentHost`).
+
+### L-051 — Componentes de pacotes locais · 🔴
+O índice inclui pacotes locais (path/workspace), mas o host roda dentro do projeto que declara o
+componente: um pacote sem `windows/`, `android/`… não executa sozinho.
+
+### L-052 — Três modos, uma sessão de debug · ⚪
+▶ Preview, ✎ Design e 🐞 Debug iniciam a mesma sessão de debug do Dart-Code (o designer precisa do
+VM service). Mudam o modo inicial (RUN/DESIGN) e se a view de debug vem para frente.
+
+### L-053 — Trocar de componente reinicia · 🔴
+Cada componente é um `flutter run` do host gerado. Editar o componente usa hot reload; trocar de
+componente ainda inicia outra execução.
 
 ## Ambiente (externo ao designer)
 

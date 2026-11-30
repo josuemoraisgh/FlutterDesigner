@@ -5,13 +5,22 @@ import * as path from 'node:path';
 import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
 import { selectionContextMarkdown } from '../../src/core/agents/selectionContext';
+import {
+  declarationLine,
+  describeHostFailure,
+  describeRequirements,
+  isRunnable,
+  orderByRecent,
+  parseMissing,
+  pushRecent,
+} from '../../src/core/components/components';
 import { ObservableSession, SessionBridge, SessionSnapshot } from '../../src/core/agents/sessionBridge';
 import { checkFlutterVersion, compareVersions, MINIMUM_FLUTTER_VERSION } from '../../src/core/compat/flutterVersion';
 import { changedProfiles, dependencyState, PackageProfile, profileSummary, pubspecDependencies, resolvedPackages } from '../../src/core/project/dependencySync';
 import { Emitter } from '../../src/core/events';
 import { FramedJsonRpcClient, RpcError } from '../../src/core/engine/framedJsonRpc';
 import { EditHistory } from '../../src/core/history/editHistory';
-import { Methods, PROTOCOL_VERSION } from '../../src/core/runtime/protocol';
+import { Events, Methods, PROTOCOL_VERSION } from '../../src/core/runtime/protocol';
 import { minimalDiff, positionAt } from '../../src/core/text/textDiff';
 import { VmServiceClient } from '../../src/core/vmService/vmServiceClient';
 
@@ -208,4 +217,60 @@ test('TS protocol mirrors the Dart runtime protocol', () => {
   for (const method of Object.values(Methods)) {
     assert.match(dart, new RegExp(`static const String \\w+ = '${method}';`), `method ${method} missing in Dart`);
   }
+});
+
+test('TS events mirror the Dart runtime events (componentError included)', () => {
+  const dart = fs.readFileSync(
+    path.join(__dirname, '..', '..', '..', '..', 'flutter_designer_runtime', 'lib', 'src', 'protocol.dart'),
+    'utf8',
+  );
+  for (const event of Object.values(Events)) {
+    assert.match(dart, new RegExp(`static const String \\w+ = '${event}';`), `event ${event} missing in Dart`);
+  }
+});
+
+test('component designer: host failures, requirements, recents, declarations', () => {
+  const base = {
+    ok: false,
+    component: 'FonteBadge',
+    file: 'lib/a.dart',
+    kind: 'component' as const,
+    environment: 'material' as const,
+    environments: ['auto' as const],
+    scenario: 'Default',
+    scenarios: [],
+    requirements: [],
+    path: '',
+    relativePath: '',
+    runtimeDependencyPresent: true,
+  };
+  assert.deepEqual(parseMissing('fonte: Fonte'), { name: 'fonte', type: 'Fonte' });
+  assert.deepEqual(parseMissing('onTap: void Function()'), { name: 'onTap', type: 'void Function()' });
+  assert.equal(
+    describeHostFailure({ ...base, reason: 'missingArguments', missing: ['fonte: Fonte', 'id: int'] }),
+    'FonteBadge needs design-time values for: fonte, id.',
+  );
+  assert.match(describeHostFailure({ ...base, reason: 'invalidHost', problems: ['undefined_function: NaoExiste'] }), /does not compile: undefined_function: NaoExiste/);
+  assert.equal(describeRequirements('X', []), undefined);
+  assert.match(
+    describeRequirements('CarrinhoBadge', [{ type: 'CartModel', via: 'context.watch<CartModel>()', package: 'provider' }])!,
+    /^CarrinhoBadge requires: CartModel \(context\.watch<CartModel>\(\)\)\. .*wrappers/,
+  );
+
+  const items = [
+    { id: 'a', name: 'Zeta' },
+    { id: 'b', name: 'Alfa' },
+    { id: 'c', name: 'Beta' },
+  ];
+  assert.deepEqual(orderByRecent(items, ['c', 'a']).map((i) => i.id), ['c', 'a', 'b']);
+  assert.deepEqual(orderByRecent(items, []).map((i) => i.name), ['Alfa', 'Beta', 'Zeta']);
+  assert.deepEqual(pushRecent(['a', 'b', 'c'], 'b', 3), ['b', 'a', 'c']);
+  assert.deepEqual(pushRecent(['a', 'b', 'c'], 'd', 3), ['d', 'a', 'b']);
+
+  const source = "import 'x';\n\n/// Doc.\nclass TestCard extends StatelessWidget {}\nabstract base class BaseCard {}\nclass TestCardState {}\n";
+  assert.equal(declarationLine(source, 'TestCard'), 3);
+  assert.equal(declarationLine(source, 'BaseCard'), 4);
+  assert.equal(declarationLine(source, 'Nope'), undefined);
+  assert.equal(isRunnable('screen'), true);
+  assert.equal(isRunnable('infrastructure'), false);
 });

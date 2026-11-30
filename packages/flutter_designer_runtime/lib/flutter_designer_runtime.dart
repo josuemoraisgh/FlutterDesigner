@@ -6,6 +6,8 @@
 library;
 
 export 'src/binding.dart' show DesignerBinding;
+export 'src/component/component_error_view.dart';
+export 'src/component/component_session.dart';
 export 'src/designer_controller.dart' show DesignerController, PlacementRequest;
 export 'src/interaction/drop_target.dart'
     show

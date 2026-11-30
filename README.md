@@ -41,7 +41,8 @@ Validado ponta a ponta contra um app Windows real (Flutter 3.50.1 / Dart 3.14):
 | **Modo básico**: F5 comum (sem o runtime) → seleção pelo Inspector, editar → hot reload → UI, undo, preview | E2E básico + VS Code ("Plain F5") |
 | **Data binding** (🔗): `Text('$salvos')` ligado ao `State`; ação `setState(() => salvos++)` gerada → o app real atualiza | E2E + engine |
 | **Agentes de IA (MCP)**: o agente lê a seleção do usuário, captura a tela, edita com validação (o app recarrega) e aponta widgets que o designer seleciona | E2E (cliente MCP real) + engine + VS Code |
-| **Qualquer pacote do pubspec, sem configuração**: adicionado ao `pubspec` → `pub get` automático → widgets na paleta, estado (provider, Bloc, Riverpod, GetX, MobX, signals, get_it, flutter_modular…), reatividade e valores de `BuildContext` deduzidos pela forma das APIs | engine (111 testes) + VS Code ("dependency pipeline") |
+| **Qualquer pacote do pubspec, sem configuração**: adicionado ao `pubspec` → `pub get` automático → widgets na paleta, estado (provider, Bloc, Riverpod, GetX, MobX, signals, get_it, flutter_modular…), reatividade e valores de `BuildContext` deduzidos pela forma das APIs | engine + VS Code ("dependency pipeline") |
+| **Component Designer**: índice de componentes descoberto sozinho (arquivo, tipo, herança, parâmetros), ▶ Preview / ✎ Design / 🐞 Debug sobre a classe → só o componente roda (host em `.dart_tool`), com valores de design gerados → DESIGN → `Text('Teste')` vira `'Novo teste'` no arquivo original → hot reload; erro vira painel legível + aviso na IDE | E2E (§62) + engine (§61) + runtime |
 
 Veja [docs/architecture.md](docs/architecture.md), [docs/protocol.md](docs/protocol.md), os [ADRs](docs/adr/), o [registro de limitações](docs/limitations.md) e os [problemas de ambiente](docs/known-issues.md).
 
@@ -96,6 +97,40 @@ docs/                         Arquitetura, protocolo, ADRs, limitações.
 
 O `lib/main.dart` e os builds release não são tocados: o runtime só é importado pelo entrypoint
 gerado, e é `dev_dependency`.
+
+### Um componente sozinho (Component Designer)
+
+Acima de cada classe de widget do projeto aparecem **▶ Preview · ✎ Design · 🐞 Debug**. O designer gera
+`.dart_tool/flutter_designer/component_main.dart` e roda **só aquele componente**, num `MaterialApp`,
+`CupertinoApp` ou ambiente mínimo detectado. Os parâmetros obrigatórios recebem valores de design:
+* texto a partir do nome;
+* números, cores, ícones, enums e callbacks vazios;
+* instâncias que a classe oferece (`static const exemplo`);
+* fábricas do projeto (`previewCliente()`);
+* construção pelo construtor.
+
+O que não dá para deduzir é perguntado. Em DESIGN, as edições vão para o arquivo original, com hot
+reload e debug como no app. Também há `Flutter Designer: Preview/Design/Debug Component` (busca com
+recentes) e `Run Component Scenario…`.
+
+Ajustes opcionais no `flutter_designer.yaml`:
+
+```yaml
+factories:                 # instâncias de design por tipo
+  Cliente: "Cliente(id: 1, nome: 'João Silva')"
+wrappers:                  # dependências que o componente lê da árvore
+  - wrap: "ChangeNotifierProvider(create: (_) => CartModel(), child: $child)"
+    imports: [package:provider/provider.dart, package:meu_app/cart.dart]
+widgets:
+  - class: ClienteCard
+    environment: material  # material | cupertino | minimal
+    designTimeData: { cliente: "Cliente(id: 1, nome: 'Ana')" }
+    scenarios:
+      - name: Nome longo
+        designTimeData: { cliente: "Cliente(id: 2, nome: 'Maria Aparecida dos Santos')" }
+```
+
+Funções `@Preview` oficiais que constroem o componente também viram cenários.
 
 ## Instalar a extensão (.vsix)
 

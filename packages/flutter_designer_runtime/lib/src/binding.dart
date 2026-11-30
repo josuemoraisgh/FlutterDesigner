@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
 
+import 'component/component_session.dart';
 import 'designer_controller.dart';
 import 'preview_registry.dart';
 import 'overlay/design_surface.dart';
@@ -53,11 +54,15 @@ class DesignerBinding extends WidgetsFlutterBinding implements PointerPassthroug
   /// (defense in depth: the designer entrypoint should never be built for
   /// release, and `kDebugMode` is a compile-time constant, so the designer
   /// code below is tree-shaken from non-debug builds).
+  /// [component]: this run hosts one component in isolation (a Component
+  /// Session) rather than the application; build errors are then shown as
+  /// a readable panel and reported to the IDE.
   static WidgetsBinding ensureInitialized({
     List<String> projectRoots = const <String>[],
     Map<String, Widget Function()> previews = const <String, Widget Function()>{},
     Widget Function(Widget child)? previewHost,
     Map<String, Object?> Function(BuildContext context)? themeSnapshot,
+    String? component,
   }) {
     if (!kDebugMode) return WidgetsFlutterBinding.ensureInitialized();
     try {
@@ -72,7 +77,14 @@ class DesignerBinding extends WidgetsFlutterBinding implements PointerPassthroug
     } on FlutterError {
       // No binding yet: install ours.
     }
-    return DesignerBinding._(projectRoots, previews, previewHost, themeSnapshot);
+    final DesignerBinding binding = DesignerBinding._(projectRoots, previews, previewHost, themeSnapshot);
+    if (component != null) binding._hostComponent(component);
+    return binding;
+  }
+
+  void _hostComponent(String component) {
+    controller.component = component;
+    ComponentSession(component: component, events: controller.events).install();
   }
 
   @override

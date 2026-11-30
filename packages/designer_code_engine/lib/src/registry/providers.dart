@@ -8,7 +8,10 @@ import 'package:yaml/yaml.dart';
 
 import '../analysis/analysis_workspace.dart';
 import '../project/project_info.dart';
+import 'package:analyzer/source/line_info.dart';
+
 import 'analyzer_widget_discovery.dart';
+import 'widget_classifier.dart';
 import 'widget_definition.dart';
 
 /// Widgets declared in the user's project (`lib/**.dart`), discovered with the
@@ -24,42 +27,90 @@ class ProjectWidgetProvider implements WidgetProvider {
   @override
   String get name => 'project';
 
+  /// Per file: a signature of what discovery depends on, and the result.
+  final Map<String, (String, List<WidgetDefinition>)> _cache = <String, (String, List<WidgetDefinition>)>{};
+
+  /// Files seen and files (re)analyzed by the last [definitions] call (§6).
+  ({int files, int analyzed}) lastScan = (files: 0, analyzed: 0);
+
+  /// Incremental: a file is re-analyzed only when its signature changed —
+  /// its modification stamp, or the inheritance/constructor shape of its
+  /// classes (a base class edited elsewhere changes the derived ones).
+  /// Deleted files drop out.
   @override
   Future<List<WidgetDefinition>> definitions() async {
     final Directory lib = Directory(p.join(project.root, 'lib'));
     if (!lib.existsSync()) return const <WidgetDefinition>[];
-    final List<WidgetDefinition> result = <WidgetDefinition>[];
     final List<File> files = lib
         .listSync(recursive: true)
         .whereType<File>()
         .where((File f) => f.path.endsWith('.dart') && !f.path.endsWith('.g.dart') && !f.path.endsWith('.freezed.dart'))
         .toList()
       ..sort((File a, File b) => a.path.compareTo(b.path));
+    _cache.removeWhere((String path, _) => !files.any((File f) => f.path == path));
+    final List<WidgetDefinition> result = <WidgetDefinition>[];
+    int analyzed = 0;
     for (final File file in files) {
       final SomeUnitElementResult unitResult = await workspace.query(
         file.path,
         (AnalysisSession session) => session.getUnitElement(file.path),
       );
       if (unitResult is! UnitElementResult) continue;
-      final String relative = p.relative(file.path, from: p.join(project.root, 'lib')).replaceAll(r'\', '/');
-      final String importUri = 'package:${project.name}/$relative';
-      final String category = p.dirname(relative) == '.' ? 'lib' : p.dirname(relative);
-      for (final ClassFragment fragment in unitResult.fragment.classes) {
-        final ClassElement element = fragment.element;
-        if (!AnalyzerWidgetDiscovery.isDesignable(element)) continue;
-        result.add(
-          AnalyzerWidgetDiscovery.toDefinition(
-            element,
-            id: 'project:${element.name}',
-            category: category,
-            group: group,
-            source: WidgetSource.project,
-            importId: importUri,
-          ),
-        );
+      final List<ClassElement> classes = <ClassElement>[
+        for (final ClassFragment fragment in unitResult.fragment.classes)
+          if (AnalyzerWidgetDiscovery.isDesignable(fragment.element)) fragment.element,
+      ];
+      final String signature = '${file.lastModifiedSync().microsecondsSinceEpoch}|${classes.map(_signature).join(';')}';
+      final (String, List<WidgetDefinition>)? cached = _cache[file.path];
+      if (cached != null && cached.$1 == signature) {
+        result.addAll(cached.$2);
+        continue;
       }
+      analyzed++;
+      final List<WidgetDefinition> definitions = await _analyze(file, unitResult, classes);
+      _cache[file.path] = (signature, definitions);
+      result.addAll(definitions);
     }
+    lastScan = (files: files.length, analyzed: analyzed);
     return result;
+  }
+
+  Future<List<WidgetDefinition>> _analyze(File file, UnitElementResult unitResult, List<ClassElement> classes) async {
+    if (classes.isEmpty) return const <WidgetDefinition>[];
+    final String relative = p.relative(file.path, from: p.join(project.root, 'lib')).replaceAll(r'\', '/');
+    final String importUri = 'package:${project.name}/$relative';
+    final String category = p.dirname(relative) == '.' ? 'lib' : p.dirname(relative);
+    final SomeParsedUnitResult parsed = await workspace.query(file.path, (AnalysisSession s) async => s.getParsedUnit(file.path));
+    final LineInfo lines = unitResult.fragment.lineInfo;
+    return <WidgetDefinition>[
+      for (final ClassElement element in classes)
+        AnalyzerWidgetDiscovery.toDefinition(
+          element,
+          id: 'project:${element.name}',
+          category: category,
+          group: group,
+          source: WidgetSource.project,
+          importId: importUri,
+          returnsScaffold: parsed is ParsedUnitResult && WidgetClassifier.returnsScaffold(element.name!, parsed.unit),
+          location: _position(file.path, element, lines),
+        ),
+    ];
+  }
+
+  static SourcePosition? _position(String path, ClassElement element, LineInfo lines) {
+    final int? offset = element.firstFragment.nameOffset;
+    if (offset == null) return null;
+    final CharacterLocation at = lines.getLocation(offset);
+    return SourcePosition(path: path, line: at.lineNumber, column: at.columnNumber);
+  }
+
+  static String _signature(ClassElement element) {
+    final ConstructorElement? ctor = AnalyzerWidgetDiscovery.preferredConstructor(element);
+    final String parameters = <String>[
+      for (final FormalParameterElement p in ctor?.formalParameters ?? const <FormalParameterElement>[])
+        '${p.name}:${p.type.getDisplayString()}:${p.isRequired}',
+    ].join(',');
+    return '${element.name}<${WidgetClassifier.inheritance(element).join('<')}>($parameters)';
   }
 }
 
@@ -95,6 +146,24 @@ class PackageWidgetProvider implements WidgetProvider {
     return result;
   }
 
+  /// Path dependencies (monorepo packages, a local design system) are
+  /// "Workspace Packages": edited alongside the app, shown apart (§56–§58).
+  static const String workspaceGroup = 'Workspace Packages';
+
+  /// A package resolved from a path, not from the pub cache.
+  static bool isLocal(PackageLocation location) {
+    final String root = p.normalize(location.root).replaceAll(r'', '/');
+    return !root.contains('/Pub/Cache/') && !root.contains('/.pub-cache/') && !root.contains('/pub-cache/');
+  }
+
+  static SourcePosition? _position(InterfaceElement element) {
+    final int? offset = element.firstFragment.nameOffset;
+    final LibraryFragment fragment = element.firstFragment.libraryFragment;
+    if (offset == null) return null;
+    final CharacterLocation at = fragment.lineInfo.getLocation(offset);
+    return SourcePosition(path: fragment.source.fullName, line: at.lineNumber, column: at.columnNumber);
+  }
+
   /// Autodiscovers the designable widgets of [package]: every public
   /// library at the root of its `lib/` (`package:x/x.dart`, and siblings such
   /// as `signals_flutter.dart`), imported through the main one when possible.
@@ -120,14 +189,16 @@ class PackageWidgetProvider implements WidgetProvider {
       for (final String name in names) {
         final Element element = exported[name]!;
         if (definitions.containsKey(name) || element is! InterfaceElement || !AnalyzerWidgetDiscovery.isDesignable(element)) continue;
+        final bool local = isLocal(location);
         definitions[name] = AnalyzerWidgetDiscovery.toDefinition(
           element,
           id: 'package:$package:$name',
           category: package,
-          group: group,
+          group: local ? workspaceGroup : group,
           source: WidgetSource.package,
           importId: uri,
           package: package,
+          location: local ? _position(element) : null,
         );
         if (definitions.length >= limit) return definitions.values.toList();
       }

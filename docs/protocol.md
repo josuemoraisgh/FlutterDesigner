@@ -15,7 +15,9 @@ Fontes: `packages/flutter_designer_runtime/lib/src/protocol.dart` e
 ### Handshake e versionamento
 
 `handshake {protocolVersion, clientName, projectRoots: JSON}` →
-`{protocolVersion, runtimeVersion, flutterVersion, dartVersion, platform, capabilities[], projectRoots, mode, selection}`.
+`{protocolVersion, runtimeVersion, flutterVersion, dartVersion, platform, capabilities[], projectRoots, mode, selection, session}`.
+`session = {kind: application|component, component?}`: uma *Component Session* hospeda um único
+componente (gerado por `componentHost`) em vez do app.
 Majors diferentes → erro `incompatibleProtocol` (a IDE mostra mensagem clara). Capabilities permitem
 feature-detection por versões futuras.
 
@@ -27,7 +29,7 @@ feature-detection por versões futuras.
 | `ping` | — | `{mode}` (renova o lease de DESIGN) |
 | `setProjectRoots` | `roots` (JSON) | `{projectRoots}` |
 | `setMode` | `mode: run\|design` | estado |
-| `getState` | — | `{mode, selection, placement}` |
+| `getState` | — | `{mode, selection, placement, viewport, session}` |
 | `getTree` | — | `{fingerprint, nodeCount, roots: TreeNode[]}` |
 | `getNode` | `id` ou `file,line,column[,occurrence]` | `NodeDetails` |
 | `select` | idem + `additive?` (multi-seleção) | `{node}` |
@@ -57,6 +59,7 @@ feature-detection por versões futuras.
 | `moveRequested` | `{node: NodeRef, target: DropTargetRef, withinStack?}` |
 | `actionRequested` | `{action: delete\|duplicate\|undo\|redo\|openSource\|primaryEdit\|moveUp\|moveDown\|toggleMode\|copy\|cut\|paste, node}` |
 | `reassembled` | `{selection}` (após hot reload) |
+| `componentError` | `{component, message, library?, stack?}` (só em Component Session: o componente lançou; até 40 linhas de stack) |
 
 `DropTargetRef = {kind: list|into, parent, before, after, axis, position?}` — expresso em nós *runtime*; o
 engine mapeia cada vizinho para o elemento da lista que o contém, preservando `if`/`for`/spread.
@@ -106,6 +109,8 @@ processadas em ordem. Erros: `error.data = {code, message, data?}`.
 | `eventActions` | `file, content?, target` | `{adapters, actions: [{id, label, group, code, arguments: [{name, type}]}]}` |
 | `projectInfo` | — | pubspec, assets, fontes, dependências |
 | `generateEntrypoint` | `target?` | `{path, relativePath, runtimeDependencyPresent}` |
+| `componentHost` | `file, name, environment?: auto\|material\|cupertino\|minimal, scenario?, arguments?: {param: expr}, constructor?` | `{ok, reason?: missingArguments\|invalidHost, component, kind, environment, environments, scenario, scenarios[], requirements[{type, via, package}], arguments{param: {value, source: generated\|designTimeData}}, missing[], problems[], path, relativePath, runtimeDependencyPresent, content?, previews?}` — gera e valida `.dart_tool/flutter_designer/component_main.dart` (nada é escrito se `ok` for falso) |
+| `components` | `query?, file?` | `{components: [{id, name, kind, package, category, file, line, supertypes, parameters[{name, type, required, named, default?}], required[], previewable, missing?, scenarios}]}` — índice de componentes do projeto e pacotes locais |
 | `filesChanged` | `files[]` | — |
 | `shutdown` | — | — |
 
@@ -160,6 +165,8 @@ domínio voltam como `isError: true`, com o código (`outsideProject`, `noLiveSe
 | `outline` | `file` |
 | `describe_widget` | `file, line, column, detail?: set\|all` |
 | `palette` | `query?, group?` |
+| `components` | `query?, file?` |
+| `component_host` | `file, name, environment?, scenario?, arguments?` (sem `content`) |
 | `bindings` | `file, line, column, property, path?` |
 | `event_actions` | `file, line, column` |
 | `edit` | `file, operation, params, dryRun?, reload?` (operações da seção 2) |

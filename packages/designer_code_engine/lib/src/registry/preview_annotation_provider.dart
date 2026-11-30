@@ -45,7 +45,7 @@ class PreviewAnnotationProvider implements WidgetProvider {
       final String importUri = 'package:${project.name}/$relative';
       for (final TopLevelFunctionFragment fragment in unit.fragment.functions) {
         final TopLevelFunctionElement function = fragment.element;
-        final DartObject? annotation = _previewAnnotation(function);
+        final DartObject? annotation = previewAnnotation(function);
         if (annotation == null) continue;
         if (!FlutterTypes.isWidget(function.returnType)) continue;
         if (function.formalParameters.any((FormalParameterElement p) => p.isRequired)) continue;
@@ -70,7 +70,8 @@ class PreviewAnnotationProvider implements WidgetProvider {
     return result;
   }
 
-  static DartObject? _previewAnnotation(Element element) {
+  /// The `@Preview(...)` value on [element], if any.
+  static DartObject? previewAnnotation(Element element) {
     for (final ElementAnnotation annotation in element.metadata.annotations) {
       final Element? target = annotation.element;
       final InterfaceElement? cls = target is ConstructorElement ? target.enclosingElement : null;

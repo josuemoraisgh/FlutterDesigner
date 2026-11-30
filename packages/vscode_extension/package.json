@@ -2,7 +2,7 @@
   "name": "flutter-designer",
   "displayName": "Flutter Designer",
   "description": "Visual designer for Flutter that edits real Dart code and uses your running debug app as the design surface.",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "publisher": "flutter-designer",
   "engines": {
     "vscode": "^1.95.0"
@@ -284,6 +284,29 @@
         "title": "Re-analyze Dependencies",
         "category": "Flutter Designer",
         "icon": "$(refresh)"
+      },
+      {
+        "command": "flutterDesigner.previewComponent",
+        "title": "Preview Component (run one widget alone)",
+        "category": "Flutter Designer",
+        "icon": "$(play)"
+      },
+      {
+        "command": "flutterDesigner.designComponent",
+        "title": "Design Component (run one widget alone in DESIGN mode)",
+        "category": "Flutter Designer",
+        "icon": "$(edit)"
+      },
+      {
+        "command": "flutterDesigner.debugComponent",
+        "title": "Debug Component",
+        "category": "Flutter Designer",
+        "icon": "$(debug-alt)"
+      },
+      {
+        "command": "flutterDesigner.runComponentScenario",
+        "title": "Run Component Scenario…",
+        "category": "Flutter Designer"
       }
     ],
     "menus": {
@@ -555,6 +578,23 @@
           "type": "boolean",
           "default": true,
           "description": "When pubspec.yaml changes and its packages are not resolved yet, run `flutter pub get` automatically so the designer can analyze new dependencies (widgets, state management, BuildContext values) right away."
+        },
+        "flutterDesigner.componentLens": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show ▶ Preview / ✎ Design / 🐞 Debug above every widget class of the project, to run it alone (Component Session) without starting the whole app."
+        },
+        "flutterDesigner.componentEnvironment": {
+          "type": "string",
+          "enum": ["auto", "material", "cupertino", "minimal"],
+          "enumDescriptions": [
+            "Cupertino when the component's libraries use Cupertino and never Material; Material otherwise.",
+            "MaterialApp + Scaffold (a screen is hosted without the extra Scaffold).",
+            "CupertinoApp + CupertinoPageScaffold.",
+            "WidgetsApp only: directionality, media query, localizations, no design system."
+          ],
+          "default": "auto",
+          "description": "Host environment of Component Sessions. A widget can override it with `environment:` in flutter_designer.yaml."
         }
       }
     },
@@ -571,7 +611,8 @@
     "test": "npm run build && node --test \"out/test/unit/*.test.js\"",
     "e2e": "tsc -p . && node out/test/e2e/mvpFlow.js",
     "package": "node scripts/package.mjs",
-    "e2e:basic": "tsc -p . && node out/test/e2e/basicMode.js"
+    "e2e:basic": "tsc -p . && node out/test/e2e/basicMode.js",
+    "e2e:component": "tsc -p . && node out/test/e2e/componentFlow.js"
   },
   "dependencies": {
     "ws": "^8.18.0"

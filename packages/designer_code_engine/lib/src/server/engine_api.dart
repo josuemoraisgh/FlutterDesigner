@@ -1,3 +1,4 @@
+import '../components/component_host_generator.dart';
 import '../engine.dart';
 import '../engine_exception.dart';
 import 'json_rpc_server.dart';
@@ -68,6 +69,19 @@ class EngineApi {
       ..register('generateEntrypoint', (Map<String, Object?> p) =>
           _requireEngine.generateEntrypoint(target: (p['target'] as String?) ?? 'lib/main.dart'))
       ..register('generatePreviews', (_) => _requireEngine.generatePreviews())
+      ..register('componentHost', (Map<String, Object?> p) => _requireEngine.generateComponentHost(ComponentHostRequest(
+        file: _file(p),
+        name: (p['name'] as String?) ?? (throw EngineException('invalidParams', 'name is required')),
+        environment: (p['environment'] as String?) ?? 'auto',
+        scenario: p['scenario'] as String?,
+        constructor: p['constructor'] as String?,
+        arguments: <String, String>{
+          if (p['arguments'] != null)
+            for (final MapEntry<String, Object?> e in _map(p, 'arguments').entries) e.key: '${e.value}',
+        },
+      )))
+      ..register('components', (Map<String, Object?> p) async =>
+          <String, Object?>{'components': await _requireEngine.components(query: p['query'] as String?, file: p['file'] as String?)})
       ..register('routes', (_) async => _requireEngine.routes())
       ..register('packages', (_) async => <String, Object?>{'packages': await _requireEngine.packageProfiles()})
       ..register('filesChanged', (Map<String, Object?> p) async {

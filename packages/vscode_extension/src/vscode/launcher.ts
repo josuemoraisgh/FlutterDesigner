@@ -3,6 +3,16 @@ import * as fs from 'fs';
 import * as path from 'path';
 import * as vscode from 'vscode';
 import { checkFlutterVersion, readFlutterVersion } from '../core/compat/flutterVersion';
+import {
+  ComponentHostParams,
+  ComponentHostResult,
+  ComponentLaunchMode,
+  HostEnvironmentId,
+  describeHostFailure,
+  describeRequirements,
+  parseMissing,
+} from '../core/components/components';
+import { CodeEngine } from '../core/engine/codeEngine';
 import { Logger, describeError } from '../core/logger';
 import { findProjectRoot, resolveToolchain } from './environment';
 import { SessionManager } from './sessionManager';
@@ -65,6 +75,75 @@ export class DesignLauncher {
    */
   async startDesignSession(): Promise<void> {
     const root = this.projectRoot();
+    const engine = await this.preflight(root);
+    if (!engine) return;
+    const target = vscode.workspace.getConfiguration('flutterDesigner').get<string>('target', 'lib/main.dart');
+    const entry = await engine.generateEntrypoint(target);
+    this.logger.info(`Designer entrypoint: ${entry.path}`);
+    await this.launch(root, entry.path, 'Flutter Designer', {});
+  }
+
+  /**
+   * Component Session (§10–§17): generates
+   * `.dart_tool/flutter_designer/component_main.dart` for ONE widget class
+   * and runs it instead of the app — with the same runtime, DESIGN mode,
+   * hot reload and debugger as an application session. Missing design-time
+   * values are asked for (§19); nothing is written to `lib/`.
+   */
+  async startComponentSession(request: ComponentHostParams, mode: ComponentLaunchMode): Promise<ComponentHostResult | undefined> {
+    const root = findProjectRoot(vscode.Uri.file(request.file));
+    if (!root) throw new Error('The component is not inside a Flutter project (pubspec.yaml).');
+    const engine = await this.preflight(root);
+    if (!engine) return undefined;
+    const environment = request.environment ?? vscode.workspace.getConfiguration('flutterDesigner').get<HostEnvironmentId>('componentEnvironment', 'auto');
+    let params: ComponentHostParams = { ...request, environment };
+    let host = await vscode.window.withProgress(
+      { location: vscode.ProgressLocation.Window, title: `Flutter Designer: preparing ${request.name}…` },
+      () => engine.componentHost(params),
+    );
+    while (!host.ok && host.reason === 'missingArguments') {
+      const values = await this.askDesignTimeValues(host);
+      if (!values) return host;
+      params = { ...params, arguments: { ...params.arguments, ...values } };
+      host = await engine.componentHost(params);
+    }
+    if (!host.ok) {
+      const choice = await vscode.window.showErrorMessage(describeHostFailure(host), 'Show Host Source');
+      if (choice === 'Show Host Source' && host.content) {
+        await vscode.window.showTextDocument(await vscode.workspace.openTextDocument({ language: 'dart', content: host.content }));
+      }
+      return host;
+    }
+    const requirements = describeRequirements(host.component, host.requirements);
+    if (requirements) this.logger.info(requirements);
+    this.logger.info(`Component host: ${host.path} (${host.environment}, scenario ${host.scenario})`);
+    await this.launch(root, host.path, `${host.component} (component)`, {
+      flutterDesignerComponent: { name: host.component, file: host.file, mode, requirements: host.requirements },
+    });
+    if (mode === 'debug') void vscode.commands.executeCommand('workbench.view.debug');
+    return host;
+  }
+
+  /** Asks a Dart expression for each required parameter nothing could provide. */
+  private async askDesignTimeValues(host: ComponentHostResult): Promise<Record<string, string> | undefined> {
+    const values: Record<string, string> = {};
+    for (const entry of host.missing ?? []) {
+      const { name, type } = parseMissing(entry);
+      const value = await vscode.window.showInputBox({
+        title: `${host.component}: design-time value for "${name}"`,
+        prompt: `A Dart expression of type ${type} (e.g. a constructor call). To keep it, add it under widgets › designTimeData in flutter_designer.yaml.`,
+        placeHolder: `${type}(…)`,
+        ignoreFocusOut: true,
+        validateInput: (v) => (v.trim() ? undefined : 'Required'),
+      });
+      if (value === undefined) return undefined;
+      values[name] = value.trim();
+    }
+    return values;
+  }
+
+  /** Flutter version check + the runtime dev_dependency (asked once). */
+  private async preflight(root: string): Promise<CodeEngine | undefined> {
     const toolchain = resolveToolchain();
     const check = checkFlutterVersion(toolchain.flutterRoot ? readFlutterVersion(toolchain.flutterRoot) : undefined);
     if (check.status === 'unsupported') throw new Error(check.message);
@@ -77,18 +156,20 @@ export class DesignLauncher {
         { modal: true },
         'Add dev_dependency',
       );
-      if (choice !== 'Add dev_dependency') return;
+      if (choice !== 'Add dev_dependency') return undefined;
       await this.enableProject(root);
     }
-    const target = vscode.workspace.getConfiguration('flutterDesigner').get<string>('target', 'lib/main.dart');
-    const entry = await engine.generateEntrypoint(target);
-    this.logger.info(`Designer entrypoint: ${entry.path}`);
+    return engine;
+  }
+
+  /** A normal Dart-Code debug session of a generated entrypoint. */
+  private async launch(root: string, program: string, name: string, extra: Record<string, unknown>): Promise<void> {
     const folder = vscode.workspace.getWorkspaceFolder(vscode.Uri.file(root));
     const ok = await vscode.debug.startDebugging(folder, {
       type: 'dart',
       request: 'launch',
-      name: 'Flutter Designer',
-      program: entry.path,
+      name,
+      program,
       cwd: root,
       flutterMode: 'debug',
       // Dart-Code infers Dart-vs-Flutter from the program path and treats
@@ -97,6 +178,7 @@ export class DesignLauncher {
       flutterDesigner: true,
       deviceId: vscode.workspace.getConfiguration('flutterDesigner').get<string>('deviceId') || undefined,
       toolArgs: vscode.workspace.getConfiguration('flutterDesigner').get<string[]>('extraRunArgs', []),
+      ...extra,
     });
     if (!ok) throw new Error('VS Code could not start the Dart debug session (is the Flutter extension installed?).');
   }

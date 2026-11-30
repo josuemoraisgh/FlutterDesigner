@@ -21,7 +21,7 @@ abstract final class DesignerProtocol {
   static const int major = 1;
 
   /// Version of this runtime package.
-  static const String runtimeVersion = '0.1.0';
+  static const String runtimeVersion = '0.2.0';
 
   /// Prefix of every service extension registered by the runtime.
   static const String extensionPrefix = 'ext.flutter_designer.';
@@ -83,6 +83,9 @@ abstract final class DesignerEvents {
   static const String moveRequested = 'moveRequested';
   static const String actionRequested = 'actionRequested';
   static const String reassembled = 'reassembled';
+
+  /// A previewed component threw while building (Component Session).
+  static const String componentError = 'componentError';
 }
 
 /// Interaction mode of the running app.

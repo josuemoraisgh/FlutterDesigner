@@ -4,6 +4,7 @@ import { CodeEngine } from './core/engine/codeEngine';
 import { TreeNode } from './core/runtime/protocol';
 import { createLogger, VsCodeInteraction } from './vscode/adapters';
 import { registerAgentSupport } from './vscode/agents';
+import { ComponentErrorPresenter, ComponentLensProvider, registerComponentCommands } from './vscode/components';
 import { DependenciesView, DependencyService } from './vscode/dependencies';
 import { registerCommands } from './vscode/commands';
 import { findProjectRoot } from './vscode/environment';
@@ -72,6 +73,13 @@ export function activate(context: vscode.ExtensionContext): FlutterDesignerApi {
   // re-analysis of every dependency (palette, state, reactivity).
   const dependencies = new DependencyService(sessions, logger);
   const dependenciesView = new DependenciesView(dependencies);
+  const componentLenses = new ComponentLensProvider(sessions, logger);
+  // A package added or removed (pub get done, engine refreshed): new widgets
+  // in the palette, new possibilities for components (§33/§63).
+  dependencies.onDidChange(() => {
+    void palette.refresh();
+    componentLenses.refresh();
+  });
   const treeView = vscode.window.createTreeView<TreeNode>('flutterDesigner.widgetTree', {
     treeDataProvider: tree,
     dragAndDropController: tree,
@@ -119,6 +127,9 @@ export function activate(context: vscode.ExtensionContext): FlutterDesignerApi {
     vscode.window.registerWebviewViewProvider(PropertiesViewProvider.viewId, properties, { webviewOptions: { retainContextWhenHidden: true } }),
     ...registerCommands({ sessions, launcher, palette, properties, log, logger }),
     ...registerAgentSupport(context, sessions, logger),
+    ...registerComponentCommands(context, launcher, sessions, logger),
+    vscode.languages.registerCodeLensProvider({ language: 'dart', scheme: 'file' }, componentLenses),
+    new ComponentErrorPresenter(sessions, logger, () => log.show(true)),
     registerLaunchDiagnostics(logger),
   );
 
@@ -149,7 +160,11 @@ export function activate(context: vscode.ExtensionContext): FlutterDesignerApi {
       if (!root) return;
       try {
         await (await sessions.engineFor(root)).filesChanged(files);
-        if (files.some((f) => !f.includes('.dart_tool'))) void palette.refresh();
+        const resolved = files.some((f) => path.basename(f) === 'package_config.json');
+        if (resolved || files.some((f) => !f.includes('.dart_tool'))) {
+          void palette.refresh();
+          componentLenses.refresh();
+        }
         if (files.some((f) => f.endsWith('pubspec.yaml'))) assets.refresh();
       } catch (error) {
         logger.warn(`filesChanged failed: ${error}`);

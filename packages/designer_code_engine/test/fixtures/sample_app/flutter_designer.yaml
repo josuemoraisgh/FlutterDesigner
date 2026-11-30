@@ -1,7 +1,15 @@
+# Design-time instances per type, for previews and Component Sessions.
+factories:
+  Endereco: "Endereco(rua: 'Rua das Flores', numero: 42)"
+
 widgets:
   - class: PedidoTile
     designTimeData:
       pedido: "const Pedido('P-001')"
+    scenarios:
+      - name: Código longo
+        designTimeData:
+          pedido: "const Pedido('P-2026-000000123456')"
 
 # A state convention of this project, declared as data (no designer code).
 state:

@@ -15,6 +15,7 @@ import {
   NodeRef,
   SourceLocation,
   ViewportConfig,
+  SessionInfo,
 } from '../runtime/protocol';
 import { DesignerRuntime, NodeTarget } from '../runtime/designerRuntime';
 import { DocumentStore, UserInteraction } from './ports';
@@ -72,6 +73,7 @@ export class DesignSession implements Disposable {
   private editQueue: Promise<unknown> = Promise.resolve();
   private treeRefreshTimer: NodeJS.Timeout | undefined;
   private _mode: DesignerMode = 'run';
+  private _info: SessionInfo = { kind: 'application' };
   private _selection: SelectionState | undefined;
   private _tree: DesignTree | undefined;
   private selectionToken = 0;
@@ -101,6 +103,11 @@ export class DesignSession implements Disposable {
 
   get projectRoot(): string {
     return this.deps.projectRoot;
+  }
+
+  /** Application Session or Component Session (one component in isolation). */
+  get info(): SessionInfo {
+    return this._info;
   }
 
   get selection(): SelectionState | undefined {
@@ -150,6 +157,7 @@ export class DesignSession implements Disposable {
       `Runtime ${handshake.runtimeVersion} (protocol ${handshake.protocolVersion}, Flutter ${handshake.flutterVersion ?? '?'}, ` +
         `Dart ${handshake.dartVersion ?? '?'}, ${handshake.platform}).`,
     );
+    this._info = handshake.session ?? { kind: 'application' };
     this.setLocalMode(handshake.mode);
     await this.refreshTree();
     if (handshake.selection) await this.handleSelection(handshake.selection);

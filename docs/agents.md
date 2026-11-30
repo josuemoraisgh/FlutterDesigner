@@ -30,6 +30,8 @@ dart run designer_code_engine mcp --project <raiz-do-app>
 | `outline` | Árvore de widgets de um arquivo, com o alvo `{line, column}` de cada um |
 | `describe_widget` | Propriedades tipadas (valor atual, editor, default, docs), eventos e slots |
 | `palette` | Widgets disponíveis (SDK, do projeto, de pacotes) com ids e entradas obrigatórias |
+| `components` | Os widgets do próprio projeto: arquivo, tipo (componente, tela…), herança, parâmetros, se roda sozinho |
+| `component_host` | Prepara um componente para rodar isolado; diz que valores de design ou dependências faltam |
 | `bindings` | Valores em escopo que servem numa propriedade (State, widget, Provider, Bloc, Riverpod…) |
 | `event_actions` | Ações de estado para eventos (setState, `context.read`, `bloc.add`, `ref.read`…) |
 | `edit` | Aplica uma operação (setProperty, insertWidget, wrapWidget, bindProperty, setEventAction…) |

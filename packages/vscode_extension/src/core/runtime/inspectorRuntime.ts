@@ -5,6 +5,7 @@ import { VmEvent, VmService } from '../vmService/vmServiceClient';
 import { DesignerRuntime, NodeTarget, RuntimeError } from './designerRuntime';
 import {
   ActionRequestedEvent,
+  ComponentErrorEvent,
   DesignTree,
   DesignerMode,
   DropRequestedEvent,
@@ -80,6 +81,7 @@ export class InspectorRuntime implements DesignerRuntime {
   readonly onDropRequested: Event<DropRequestedEvent> = this.never.event;
   readonly onMoveRequested: Event<MoveRequestedEvent> = this.never.event;
   readonly onActionRequested: Event<ActionRequestedEvent> = this.never.event;
+  readonly onComponentError: Event<ComponentErrorEvent> = this.never.event;
 
   constructor(private readonly vm: VmService, private readonly logger: Logger) {}
 

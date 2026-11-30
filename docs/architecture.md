@@ -240,6 +240,19 @@ A extensão publica a sessão ao vivo em `.dart_tool/flutter_designer/session.js
 e o MCP a usa pelo VM service para `selection`, `select_widget`, `screenshot` e `hot_reload`. O
 agente produz e o usuário refina no visual.
 
+## 8.6 Component Designer (componente isolado)
+
+Ver [ADR 0014](adr/0014-component-designer.md). O motor mantém um índice de componentes
+(`ComponentIndex`: arquivo, linha, tipo, herança, parâmetros, se roda sozinho) a partir do registry
+incremental, e gera o host da Component Session (`ComponentHostGenerator`) com três peças:
+* ambientes (`HostEnvironment`);
+* valores de design (`PreviewValues`, uma cadeia de `PreviewValueProvider`);
+* cenários (yaml e `@Preview`).
+
+O host é validado pelo analyzer antes de ser escrito. O runtime marca a sessão (`session.kind =
+component`), troca a caixa vermelha por `ComponentErrorView` e publica `componentError`. Na extensão,
+CodeLens, busca e launcher usam a mesma `DesignSession` do app.
+
 ## 9. Runtime bridge, segurança e release
 
 * Protocolo sobre o VM Service ([ADR 0004](adr/0004-protocol-over-vm-service.md)): nenhuma porta nova;

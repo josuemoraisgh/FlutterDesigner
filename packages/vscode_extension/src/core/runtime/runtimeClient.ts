@@ -4,6 +4,7 @@ import { Logger } from '../logger';
 import { VmEvent, VmService, VmServiceError } from '../vmService/vmServiceClient';
 import {
   ActionRequestedEvent,
+  ComponentErrorEvent,
   DesignTree,
   DesignerMode,
   DropRequestedEvent,
@@ -65,6 +66,7 @@ export class RuntimeClient implements DesignerRuntime {
   private readonly moveEmitter = this.emitter<MoveRequestedEvent>();
   private readonly actionEmitter = this.emitter<ActionRequestedEvent>();
   private readonly reassembledEmitter = this.emitter<{ selection: NodeRef | null }>();
+  private readonly componentErrorEmitter = this.emitter<ComponentErrorEvent>();
   private readonly disconnectEmitter = this.emitter<void>();
 
   readonly onRuntimeReady: Event<{ isolateId: string; restarted: boolean }> = this.readyEmitter.event;
@@ -75,6 +77,7 @@ export class RuntimeClient implements DesignerRuntime {
   readonly onMoveRequested: Event<MoveRequestedEvent> = this.moveEmitter.event;
   readonly onActionRequested: Event<ActionRequestedEvent> = this.actionEmitter.event;
   readonly onReassembled: Event<{ selection: NodeRef | null }> = this.reassembledEmitter.event;
+  readonly onComponentError: Event<ComponentErrorEvent> = this.componentErrorEmitter.event;
   readonly onDisconnected: Event<void> = this.disconnectEmitter.event;
 
   constructor(readonly vm: VmService, private readonly logger: Logger) {}
@@ -172,6 +175,9 @@ export class RuntimeClient implements DesignerRuntime {
         break;
       case Events.reassembled:
         this.reassembledEmitter.fire(data);
+        break;
+      case Events.componentError:
+        this.componentErrorEmitter.fire(data);
         break;
       case Events.ready:
         break;

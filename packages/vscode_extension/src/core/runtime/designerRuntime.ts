@@ -1,6 +1,7 @@
 import { Disposable, Event } from '../events';
 import {
   ActionRequestedEvent,
+  ComponentErrorEvent,
   DesignTree,
   DesignerMode,
   DropRequestedEvent,
@@ -43,6 +44,8 @@ export interface DesignerRuntime extends Disposable {
   readonly onMoveRequested: Event<MoveRequestedEvent>;
   readonly onActionRequested: Event<ActionRequestedEvent>;
   readonly onReassembled: Event<{ selection: NodeRef | null }>;
+  /** Component Session only: the hosted component threw (§36). */
+  readonly onComponentError: Event<ComponentErrorEvent>;
   readonly onDisconnected: Event<void>;
 
   attach(): Promise<boolean>;

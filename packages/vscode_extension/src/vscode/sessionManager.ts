@@ -79,6 +79,11 @@ export class SessionManager implements vscode.Disposable {
     return this.current?.session;
   }
 
+  /** The debug session of the connected app (its launch configuration). */
+  get debugSession(): vscode.DebugSession | undefined {
+    return this.current?.debugSession;
+  }
+
   get state(): ConnectionState {
     return this._state;
   }
@@ -177,8 +182,12 @@ export class SessionManager implements vscode.Disposable {
         );
       }
       const basic = runtime.kind === 'inspector' ? ' · basic mode (Flutter Inspector)' : '';
-      this.setState({ kind: 'connected', detail: `${projectRoot.split(/[\\/]/).pop()} — ${debugSession?.name ?? 'attached'}${basic}` });
+      const scope = session.info.kind === 'component' ? `component ${session.info.component}` : (debugSession?.name ?? 'attached');
+      this.setState({ kind: 'connected', detail: `${projectRoot.split(/[\\/]/).pop()} — ${scope}${basic}` });
       this.sessionEmitter.fire(session);
+      // "✎ Design" on a component opens it straight in DESIGN mode.
+      const launch = debugSession?.configuration.flutterDesignerComponent as { mode?: string } | undefined;
+      if (launch?.mode === 'design' && session.mode !== 'design') await session.setMode('design');
     } catch (error) {
       if (error instanceof IncompatibleProtocolError) {
         this.setState({ kind: 'error', detail: error.message });

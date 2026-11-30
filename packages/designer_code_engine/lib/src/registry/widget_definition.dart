@@ -1,5 +1,18 @@
 /// Where a palette entry comes from.
+import 'widget_classifier.dart';
+
 enum WidgetSource { sdk, project, package }
+
+/// Where a class is declared (project and workspace widgets).
+class SourcePosition {
+  const SourcePosition({required this.path, required this.line, required this.column});
+
+  final String path;
+  final int line;
+  final int column;
+
+  Map<String, Object?> toJson() => <String, Object?>{'path': path, 'line': line, 'column': column};
+}
 
 /// A required constructor argument that has no safe design-time default; the
 /// IDE must ask the user for an expression before inserting the widget.
@@ -44,7 +57,19 @@ class WidgetDefinition {
     this.importantProperties = const <String>[],
     this.declaringLibrary,
     this.designTimeArguments = const <String, String>{},
+    this.kind = WidgetKind.component,
+    this.location,
+    this.supertypes = const <String>[],
   });
+
+  /// Role of the widget (§5): only some kinds go to the palette's main lists.
+  final WidgetKind kind;
+
+  /// Declaration of the class (project / workspace packages).
+  final SourcePosition? location;
+
+  /// Superclasses up to the framework class (`BaseCard`, `StatelessWidget`).
+  final List<String> supertypes;
 
   /// Design-time data (§35): expressions for required inputs, used to render
   /// previews and suggested when inserting. Never inserted silently.
@@ -184,6 +209,9 @@ class WidgetDefinition {
     importantProperties: importantProperties ?? this.importantProperties,
     declaringLibrary: declaringLibrary,
     designTimeArguments: designTimeArguments ?? this.designTimeArguments,
+    kind: kind,
+    location: location,
+    supertypes: supertypes,
   );
 
   Map<String, Object?> toJson() => <String, Object?>{
@@ -208,6 +236,9 @@ class WidgetDefinition {
     'hasPreview': previewTemplate != null,
     'hiddenProperties': hiddenProperties,
     'importantProperties': importantProperties,
+    'kind': kind.name,
+    'location': ?location?.toJson(),
+    'supertypes': supertypes,
   };
 }
 

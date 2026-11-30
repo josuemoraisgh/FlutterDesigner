@@ -1,4 +1,5 @@
 import type { PackageProfile } from '../project/dependencySync';
+import type { ComponentHostParams, ComponentHostResult, ComponentInfo } from '../components/components';
 import { ChildProcess, spawn } from 'child_process';
 import * as fs from 'fs';
 import * as path from 'path';
@@ -171,6 +172,10 @@ export interface CodeEngine {
   eventActions(file: string, content: string | undefined, target: SourceTarget): Promise<{ adapters: string[]; actions: StateActionInfo[] }>;
   projectInfo(): Promise<Record<string, any>>;
   generateEntrypoint(target?: string): Promise<{ path: string; relativePath: string; runtimeDependencyPresent: boolean }>;
+  /** Component Session host (`.dart_tool/flutter_designer/component_main.dart`). */
+  componentHost(params: ComponentHostParams): Promise<ComponentHostResult>;
+  /** The project's component index, optionally filtered by text or file. */
+  components(filter?: { query?: string; file?: string }): Promise<ComponentInfo[]>;
   filesChanged(files: string[]): Promise<void>;
 }
 
@@ -328,6 +333,15 @@ export class CodeEngineProcess implements CodeEngine {
 
   generateEntrypoint(target?: string): Promise<{ path: string; relativePath: string; runtimeDependencyPresent: boolean }> {
     return this.rpc.request('generateEntrypoint', { target });
+  }
+
+  componentHost(params: ComponentHostParams): Promise<ComponentHostResult> {
+    const { constructorName, ...rest } = params;
+    return this.rpc.request('componentHost', { ...rest, constructor: constructorName });
+  }
+
+  async components(filter: { query?: string; file?: string } = {}): Promise<ComponentInfo[]> {
+    return (await this.rpc.request<{ components: ComponentInfo[] }>('components', filter)).components;
   }
 
   async filesChanged(files: string[]): Promise<void> {

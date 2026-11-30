@@ -4,7 +4,7 @@ description: >-
   source manipulation for the visual designer: locate widgets, describe their
   properties and slots, compute minimal validated edits, manage imports and
   formatting. Runs as a JSON-RPC daemon over stdio.
-version: 0.1.0
+version: 0.2.0
 publish_to: none
 
 environment:

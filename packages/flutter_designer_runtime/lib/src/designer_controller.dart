@@ -78,6 +78,10 @@ class DesignerController extends ChangeNotifier {
 
   final DesignTree tree;
   final DesignerEventSink events;
+
+  /// The component hosted in isolation (Component Session), or null for an
+  /// application session.
+  String? component;
   final DesignHitTester hitTester;
   final DropTargetResolver dropResolver;
   final DesignerKeymap keymap;

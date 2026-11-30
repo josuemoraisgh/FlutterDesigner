@@ -3,6 +3,7 @@ import 'package:analyzer/dart/element/element.dart';
 import '../analysis/flutter_types.dart';
 import '../model/widget_describer.dart';
 import 'template_builder.dart';
+import 'widget_classifier.dart';
 import 'widget_definition.dart';
 
 /// Turns analyzer class elements into palette definitions. Shared by the
@@ -38,6 +39,8 @@ abstract final class AnalyzerWidgetDiscovery {
     required WidgetSource source,
     required String importId,
     String? package,
+    bool returnsScaffold = false,
+    SourcePosition? location,
   }) {
     final ConstructorElement constructor = preferredConstructor(element)!;
     final (String template, List<RequiredInput> inputs) = TemplateBuilder.build(element, constructor, importId: importId);
@@ -58,6 +61,9 @@ abstract final class AnalyzerWidgetDiscovery {
       description: Docs.summary(element.documentationComment, max: 200),
       declaringLibrary: element.library.uri.toString(),
       icon: 'symbol-class',
+      kind: WidgetClassifier.classify(element, constructor, returnsScaffold: returnsScaffold),
+      location: location,
+      supertypes: WidgetClassifier.inheritance(element),
     );
   }
 }
