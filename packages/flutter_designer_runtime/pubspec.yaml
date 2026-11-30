@@ -1,0 +1,25 @@
+name: flutter_designer_runtime
+description: >-
+  Debug-only runtime for Flutter Designer. Turns a running debug Flutter app
+  into a live design surface (selection, hover, drop targets) and exposes a
+  versioned protocol over the VM Service. Add it as a dev_dependency only:
+  it is loaded exclusively by the generated designer entrypoint, so release
+  builds never contain it.
+version: 0.1.0
+publish_to: none
+
+environment:
+  sdk: ^3.13.0
+  flutter: ">=3.44.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+  material_ui: ^1.11.1
+
+flutter:

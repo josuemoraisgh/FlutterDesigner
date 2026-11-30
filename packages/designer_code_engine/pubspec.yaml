@@ -1,0 +1,23 @@
+name: designer_code_engine
+description: >-
+  Flutter Designer code engine. Semantic (AST + resolved element model) Dart
+  source manipulation for the visual designer: locate widgets, describe their
+  properties and slots, compute minimal validated edits, manage imports and
+  formatting. Runs as a JSON-RPC daemon over stdio.
+version: 0.1.0
+publish_to: none
+
+environment:
+  sdk: ^3.13.0
+
+dependencies:
+  analyzer: 14.7.0
+  analyzer_plugin: 0.14.20
+  dart_style: ^3.1.14
+  path: ^1.9.0
+  yaml: ^3.1.2
+  pub_semver: ^2.1.4
+
+dev_dependencies:
+  test: ^1.25.0
+  lints: ^6.0.0

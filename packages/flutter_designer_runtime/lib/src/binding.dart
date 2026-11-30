@@ -1,0 +1,108 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
+import 'package:flutter/widgets.dart';
+
+import 'designer_controller.dart';
+import 'overlay/design_surface.dart';
+import 'protocol.dart';
+import 'service/event_sink.dart';
+import 'service/service_extensions.dart';
+import 'tree/design_tree.dart';
+import 'tree/node_registry.dart';
+import 'tree/source_location.dart';
+
+/// Widgets binding that turns a debug app into a live design surface.
+///
+/// Installed *before* the app's own `main()` by the generated designer
+/// entrypoint (`.dart_tool/flutter_designer/designer_main.dart`), so the
+/// user's code needs no changes: `runApp` -> `WidgetsFlutterBinding
+/// .ensureInitialized()` returns this instance, and [wrapWithDefaultView]
+/// places the [DesignerSurface] between the `View` and the app.
+///
+/// This class is also the composition root of the runtime: it wires concrete
+/// implementations (VM-service event sink and registrar) into the controller.
+class DesignerBinding extends WidgetsFlutterBinding implements PointerPassthroughPolicy {
+  DesignerBinding._(List<String> projectRoots) : _scope = ProjectScope(projectRoots);
+
+  final ProjectScope _scope;
+  late final DesignerController controller = DesignerController(
+    tree: DesignTree(registry: NodeRegistry(), scope: _scope),
+    events: const VmServiceEventSink(),
+  );
+
+  bool _dispatchingSignal = false;
+
+  /// The active designer binding, or null when the app was started normally.
+  static DesignerBinding? get instance {
+    final WidgetsBinding binding = WidgetsBinding.instance;
+    return binding is DesignerBinding ? binding : null;
+  }
+
+  /// Installs the designer binding. Must run before anything else creates a
+  /// binding (i.e. before the app's `main`).
+  ///
+  /// Outside debug mode this is exactly `WidgetsFlutterBinding.ensureInitialized()`
+  /// (defense in depth: the designer entrypoint should never be built for
+  /// release, and `kDebugMode` is a compile-time constant, so the designer
+  /// code below is tree-shaken from non-debug builds).
+  static WidgetsBinding ensureInitialized({List<String> projectRoots = const <String>[]}) {
+    if (!kDebugMode) return WidgetsFlutterBinding.ensureInitialized();
+    try {
+      final WidgetsBinding existing = WidgetsBinding.instance;
+      if (existing is! DesignerBinding) {
+        debugPrint(
+          '[flutter_designer] A ${existing.runtimeType} was created before the designer binding; '
+          'design mode is unavailable for this run.',
+        );
+      }
+      return existing;
+    } on FlutterError {
+      // No binding yet: install ours.
+    }
+    return DesignerBinding._(projectRoots);
+  }
+
+  @override
+  bool get bypassDesignLayer => _dispatchingSignal;
+
+  @override
+  void initServiceExtensions() {
+    super.initServiceExtensions();
+    if (!kDebugMode) return;
+    DesignerServiceExtensions(
+      controller: controller,
+      scope: _scope,
+      pointerDispatcher: handlePointerEvent,
+    ).registerAll(const DeveloperServiceExtensionRegistrar());
+    controller.attachToScheduler(this);
+    const VmServiceEventSink().post(DesignerEvents.ready, <String, Object?>{
+      'protocolVersion': DesignerProtocol.version,
+      'runtimeVersion': DesignerProtocol.runtimeVersion,
+    });
+  }
+
+  @override
+  Widget wrapWithDefaultView(Widget rootWidget) {
+    return super.wrapWithDefaultView(
+      DesignerSurface(controller: controller, passthrough: this, child: rootWidget),
+    );
+  }
+
+  @override
+  void handlePointerEvent(PointerEvent event) {
+    // Scroll-wheel/trackpad signals bypass the design layer so content can be
+    // scrolled to reach widgets while designing.
+    _dispatchingSignal = event is PointerSignalEvent || event is PointerPanZoomStartEvent;
+    try {
+      super.handlePointerEvent(event);
+    } finally {
+      _dispatchingSignal = false;
+    }
+  }
+
+  @override
+  Future<void> performReassemble() async {
+    await super.performReassemble();
+    controller.handleReassemble();
+  }
+}
