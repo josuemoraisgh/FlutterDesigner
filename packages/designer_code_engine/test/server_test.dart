@@ -58,7 +58,9 @@ void main() {
     final String content = result['content']! as String;
     expect(content, contains("import 'package:sample_app/main.dart' as app;"));
     expect(content, contains("import 'package:flutter_designer_runtime/flutter_designer_runtime.dart';"));
-    expect(content, contains('DesignerBinding.ensureInitialized(projectRoots:'));
+    expect(content, contains('DesignerBinding.ensureInitialized('));
+    expect(content, contains('previews: previews.designerPreviews'));
+    expect(content, contains("import 'palette_previews.dart' as previews;"));
     expect(result['relativePath'], '.dart_tool/flutter_designer/designer_main.dart');
     expect(project.assets, contains('assets/logo.png'));
     expect(project.dependsOn('material_ui'), isTrue);

@@ -47,6 +47,7 @@ abstract final class DesignerMethods {
   static const String cancelPlacement = 'cancelPlacement';
   static const String simulatePointer = 'simulatePointer';
   static const String screenshot = 'screenshot';
+  static const String renderPreview = 'renderPreview';
 
   static const List<String> all = <String>[
     handshake,
@@ -64,6 +65,7 @@ abstract final class DesignerMethods {
     cancelPlacement,
     simulatePointer,
     screenshot,
+    renderPreview,
   ];
 }
 
@@ -108,6 +110,9 @@ enum DesignerAction {
   moveUp,
   moveDown,
   toggleMode,
+  copy,
+  cut,
+  paste,
 }
 
 /// Capabilities advertised in the handshake, so newer IDEs can feature-detect.
@@ -121,6 +126,7 @@ abstract final class DesignerCapabilities {
   static const String simulatePointer = 'simulatePointer';
   static const String screenshot = 'screenshot';
   static const String stackPositioning = 'stackPositioning';
+  static const String palettePreviews = 'palettePreviews';
 
   static const List<String> all = <String>[
     selection,
@@ -132,5 +138,6 @@ abstract final class DesignerCapabilities {
     simulatePointer,
     screenshot,
     stackPositioning,
+    palettePreviews,
   ];
 }

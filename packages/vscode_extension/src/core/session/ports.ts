@@ -46,6 +46,8 @@ export interface UserInteraction {
   error(message: string): void;
   openSource(location: { path: string; line: number; column: number }): Promise<void>;
   focusProperties(): void;
+  /** Mirrors copied widget source to the system clipboard (optional). */
+  writeClipboard?(text: string): Promise<void>;
 }
 
 /** Non-interactive implementation: answers from a script (tests/automation). */

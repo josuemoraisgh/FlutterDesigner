@@ -20,7 +20,7 @@ enum DesignerKeyCommand {
 /// Defaults:
 ///  * Delete/Backspace: delete · Ctrl+D: duplicate · Ctrl+Z / Ctrl+Shift+Z /
 ///    Ctrl+Y: undo/redo · Enter / double-click: edit primary property ·
-///    F12: open source · Ctrl+↑/↓: move widget.
+///    F12: open source · Ctrl+↑/↓: move widget · Ctrl+C/X/V: copy/cut/paste.
 ///  * Esc: cancel placement or select parent · ←: parent · →: first child ·
 ///    ↑/↓: previous/next sibling.
 class DesignerKeymap {
@@ -46,6 +46,9 @@ class DesignerKeymap {
     if (key == LogicalKeyboardKey.f12) return DesignerAction.openSource;
     if (!primary) return null;
     if (key == LogicalKeyboardKey.keyD) return DesignerAction.duplicate;
+    if (key == LogicalKeyboardKey.keyC) return DesignerAction.copy;
+    if (key == LogicalKeyboardKey.keyX) return DesignerAction.cut;
+    if (key == LogicalKeyboardKey.keyV) return DesignerAction.paste;
     if (key == LogicalKeyboardKey.keyZ) return shift ? DesignerAction.redo : DesignerAction.undo;
     if (key == LogicalKeyboardKey.keyY) return DesignerAction.redo;
     if (key == LogicalKeyboardKey.arrowUp) return DesignerAction.moveUp;

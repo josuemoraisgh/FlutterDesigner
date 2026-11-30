@@ -38,6 +38,7 @@ feature-detection por versões futuras.
 | `cancelPlacement` | — | estado |
 | `simulatePointer` | `kind: tap\|hover\|drag, x, y[, toX, toY]` | estado (automação/E2E) |
 | `screenshot` | alvo, `maxSize?` | `{png (base64), width, height, logicalSize}` — o widget como o Flutter o pintou, sem o overlay |
+| `renderPreview` | `id` (definição da paleta), `maxSize?` | `{png\|null, …}` — renderização real, fora da tela, com tema/localização do app |
 
 `TreeNode = {id, type, location:{file,line,column}, occurrence, label?, children}`.
 `NodeDetails` acrescenta `instances, widget, renderObject, size, constraints, rect, ancestors, childCount`.
@@ -52,7 +53,7 @@ feature-detection por versões futuras.
 | `treeChanged` | `{fingerprint}` |
 | `dropRequested` | `{token, label, target: DropTargetRef}` |
 | `moveRequested` | `{node: NodeRef, target: DropTargetRef, withinStack?}` |
-| `actionRequested` | `{action: delete\|duplicate\|undo\|redo\|openSource\|primaryEdit\|moveUp\|moveDown\|toggleMode, node}` |
+| `actionRequested` | `{action: delete\|duplicate\|undo\|redo\|openSource\|primaryEdit\|moveUp\|moveDown\|toggleMode\|copy\|cut\|paste, node}` |
 | `reassembled` | `{selection}` (após hot reload) |
 
 `DropTargetRef = {kind: list|into, parent, before, after, axis, position?}` — expresso em nós *runtime*; o
@@ -76,6 +77,8 @@ processadas em ordem. Erros: `error.data = {code, message, data?}`.
 | `discoverPackage` | `package` | definições |
 | `wrappers` | — | definições com template de wrap |
 | `icons` | `className: Icons\|CupertinoIcons` | `[{name, codePoint, fontFamily, fontPackage}]` (avaliação de constantes) |
+| `copyWidget` | `file, content?, target` | `{source, imports: [{uri, prefix?}], className}` |
+| `generatePreviews` | — | `{path, count, ids, dropped}` (gera e valida `palette_previews.dart`) |
 | `projectInfo` | — | pubspec, assets, fontes, dependências |
 | `generateEntrypoint` | `target?` | `{path, relativePath, runtimeDependencyPresent}` |
 | `filesChanged` | `files[]` | — |
@@ -91,7 +94,7 @@ processadas em ordem. Erros: `error.data = {code, message, data?}`.
 | `setProperties` | `target, values: [{name, path?, value}], overwriteExpression?` (uma transação) |
 | `removeProperty` | `target, name, path?` |
 | `createEventHandler` | `target, name, methodName?` (cria método tipado ou extrai a closure existente) |
-| `insertWidget` | `parent, slot?, before?, after?, index?, widget:{definitionId}\|{source}, arguments?, strategy?, positioned?:{left,top}` |
+| `insertWidget` | `parent, slot?, before?, after?, index?, widget:{definitionId}\|{source}, arguments?, strategy?, positioned?:{left,top}, imports?:[{uri,prefix?}]` |
 | `deleteWidget` | `target` |
 | `moveWidget` | `target, parent, slot?, before?, after?, index?, strategy?` |
 | `moveSibling` | `target, direction: up\|down` |

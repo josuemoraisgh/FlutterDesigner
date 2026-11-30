@@ -3,6 +3,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
 
 import 'designer_controller.dart';
+import 'preview_registry.dart';
 import 'overlay/design_surface.dart';
 import 'protocol.dart';
 import 'service/event_sink.dart';
@@ -22,12 +23,16 @@ import 'tree/source_location.dart';
 /// This class is also the composition root of the runtime: it wires concrete
 /// implementations (VM-service event sink and registrar) into the controller.
 class DesignerBinding extends WidgetsFlutterBinding implements PointerPassthroughPolicy {
-  DesignerBinding._(List<String> projectRoots) : _scope = ProjectScope(projectRoots);
+  DesignerBinding._(List<String> projectRoots, this._previews, this._previewHost) : _scope = ProjectScope(projectRoots);
+
+  final Map<String, Widget Function()> _previews;
+  final Widget Function(Widget child)? _previewHost;
 
   final ProjectScope _scope;
   late final DesignerController controller = DesignerController(
     tree: DesignTree(registry: NodeRegistry(), scope: _scope),
     events: const VmServiceEventSink(),
+    previews: PreviewRegistry(_previews, host: _previewHost),
   );
 
   bool _dispatchingSignal = false;
@@ -45,7 +50,11 @@ class DesignerBinding extends WidgetsFlutterBinding implements PointerPassthroug
   /// (defense in depth: the designer entrypoint should never be built for
   /// release, and `kDebugMode` is a compile-time constant, so the designer
   /// code below is tree-shaken from non-debug builds).
-  static WidgetsBinding ensureInitialized({List<String> projectRoots = const <String>[]}) {
+  static WidgetsBinding ensureInitialized({
+    List<String> projectRoots = const <String>[],
+    Map<String, Widget Function()> previews = const <String, Widget Function()>{},
+    Widget Function(Widget child)? previewHost,
+  }) {
     if (!kDebugMode) return WidgetsFlutterBinding.ensureInitialized();
     try {
       final WidgetsBinding existing = WidgetsBinding.instance;
@@ -59,7 +68,7 @@ class DesignerBinding extends WidgetsFlutterBinding implements PointerPassthroug
     } on FlutterError {
       // No binding yet: install ours.
     }
-    return DesignerBinding._(projectRoots);
+    return DesignerBinding._(projectRoots, previews, previewHost);
   }
 
   @override

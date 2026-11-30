@@ -25,7 +25,26 @@ export class PaletteProvider implements vscode.TreeDataProvider<PaletteNode>, vs
   private readonly discovered = new Map<string, WidgetDefinitionInfo[]>();
   private error: string | undefined;
 
-  constructor(private readonly engine: () => Promise<CodeEngine | undefined>, private readonly logger: Logger) {}
+  constructor(
+    private readonly engine: () => Promise<CodeEngine | undefined>,
+    private readonly logger: Logger,
+    /** Real rendering of a palette entry by the running app (base64 PNG). */
+    private readonly preview: (definitionId: string) => Promise<string | undefined> = async () => undefined,
+  ) {}
+
+  /** Adds the live preview to the tooltip when the item is hovered. */
+  async resolveTreeItem(item: vscode.TreeItem, node: PaletteNode): Promise<vscode.TreeItem> {
+    if (node.kind !== 'widget') return item;
+    try {
+      const png = await this.preview(node.definition.id);
+      if (png && item.tooltip instanceof vscode.MarkdownString) {
+        item.tooltip.appendMarkdown(`\n\n![${node.definition.displayName} preview](data:image/png;base64,${png})`);
+      }
+    } catch (error) {
+      this.logger.trace(`preview ${node.definition.id}: ${describeError(error)}`);
+    }
+    return item;
+  }
 
   async refresh(): Promise<void> {
     try {

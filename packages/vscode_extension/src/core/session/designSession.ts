@@ -1,5 +1,5 @@
 import { fileURLToPath, pathToFileURL } from 'url';
-import { CodeEngine, EditResult, WidgetDescription } from '../engine/codeEngine';
+import { CodeEngine, CopiedWidget, EditResult, WidgetDescription } from '../engine/codeEngine';
 import { RpcError } from '../engine/framedJsonRpc';
 import { Disposable, Emitter } from '../events';
 import { AnchorRef, EditHistory } from '../history/editHistory';
@@ -70,6 +70,7 @@ export class DesignSession implements Disposable {
   private _selection: SelectionState | undefined;
   private _tree: DesignTree | undefined;
   private selectionToken = 0;
+  private clipboard: CopiedWidget | undefined;
 
   private readonly modeEmitter = new Emitter<DesignerMode>();
   private readonly selectionEmitter = new Emitter<SelectionState | undefined>();
@@ -345,6 +346,47 @@ export class DesignSession implements Disposable {
     return this.insertWidget(s.path, { parent: this.targetOf(s.node), slot, widget: { definitionId } });
   }
 
+  /** Copies the selected widget's source and the imports it needs. */
+  async copySelected(): Promise<CopiedWidget> {
+    const s = this.requireSelection();
+    const content = await this.deps.documents.read(s.path);
+    this.clipboard = await this.deps.engine.copyWidget(s.path, content, this.targetOf(s.node));
+    await this.deps.ui.writeClipboard?.(this.clipboard.source);
+    this.deps.logger.info(`Copied ${this.clipboard.className}`);
+    return this.clipboard;
+  }
+
+  async cutSelected(): Promise<EditOutcome> {
+    await this.copySelected();
+    return this.deleteSelected();
+  }
+
+  get hasClipboard(): boolean {
+    return this.clipboard !== undefined;
+  }
+
+  /**
+   * Pastes the copied widget: as the next sibling when the selection sits in
+   * a children list, otherwise into the selection's default slot. Imports
+   * the copied widget needs are added to the destination file.
+   */
+  pasteIntoSelection(): Promise<EditOutcome> {
+    const s = this.requireSelection();
+    const copied = this.clipboard;
+    if (!copied) return Promise.resolve({ status: 'skipped', reason: 'Nothing copied' });
+    const parent = s.description?.parent as { line?: number; column?: number; index?: number } | null | undefined;
+    const widget = { source: copied.source };
+    if (parent?.line !== undefined && parent.index !== undefined) {
+      return this.insertWidget(s.path, {
+        parent: { line: parent.line, column: parent.column },
+        after: this.targetOf(s.node),
+        widget,
+        imports: copied.imports,
+      });
+    }
+    return this.insertWidget(s.path, { parent: this.targetOf(s.node), widget, imports: copied.imports });
+  }
+
   /** Inserts raw Dart widget source (e.g. `Image.asset('a.png')`) into the selection. */
   insertSourceIntoSelected(source: string, slot?: string): Promise<EditOutcome> {
     const s = this.requireSelection();
@@ -612,6 +654,15 @@ export class DesignSession implements Disposable {
           break;
         case 'primaryEdit':
           this.deps.ui.focusProperties();
+          break;
+        case 'copy':
+          await this.copySelected();
+          break;
+        case 'cut':
+          await this.cutSelected();
+          break;
+        case 'paste':
+          await this.pasteIntoSelection();
           break;
       }
     } catch (error) {

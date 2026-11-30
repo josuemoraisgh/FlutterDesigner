@@ -70,4 +70,24 @@ void main() {
     expect(png.sublist(1, 4), utf8.encode('PNG'));
     expect(shot['width'], greaterThan(0));
   });
+
+  testWidgets('palette previews render offscreen with the app context', (WidgetTester tester) async {
+    final DesignerHarness ph = DesignerHarness(
+      previews: PreviewRegistry(<String, Widget Function()>{
+        'sdk:Text': () => const Text('Preview me'),
+      }),
+    );
+    addTearDown(ph.controller.dispose);
+    await ph.pump(tester, const StackApp());
+    expect(ph.controller.mountPreview('sdk:Text'), isTrue);
+    await tester.pump();
+    expect(find.text('Preview me'), findsOneWidget, reason: 'mounted in the offscreen host');
+    final Map<String, Object?>? shot = await tester.runAsync<Map<String, Object?>?>(() => ph.controller.capturePreview(maxSize: 120));
+    expect(shot, isNotNull);
+    expect(base64Decode(shot!['png']! as String).sublist(1, 4), utf8.encode('PNG'));
+    ph.controller.unmountPreview();
+    await tester.pump();
+    expect(find.text('Preview me'), findsNothing, reason: 'unmounted after capture');
+    expect(ph.controller.mountPreview('unknown'), isFalse);
+  });
 }

@@ -4,7 +4,6 @@
   "description": "Visual designer for Flutter that edits real Dart code and uses your running debug app as the design surface.",
   "version": "0.1.0",
   "publisher": "flutter-designer",
-  "license": "BSD-3-Clause",
   "engines": {
     "vscode": "^1.95.0"
   },
@@ -213,6 +212,32 @@
         "title": "Insert Image.asset into Selection",
         "category": "Flutter Designer",
         "icon": "$(add)"
+      },
+      {
+        "command": "flutterDesigner.copyWidget",
+        "title": "Copy Widget",
+        "category": "Flutter Designer"
+      },
+      {
+        "command": "flutterDesigner.cutWidget",
+        "title": "Cut Widget",
+        "category": "Flutter Designer"
+      },
+      {
+        "command": "flutterDesigner.pasteWidget",
+        "title": "Paste Widget",
+        "category": "Flutter Designer"
+      },
+      {
+        "command": "flutterDesigner.extractWidget",
+        "title": "Extract as Widget…",
+        "category": "Flutter Designer"
+      },
+      {
+        "command": "flutterDesigner.refreshPalettePreviews",
+        "title": "Refresh Palette Previews",
+        "category": "Flutter Designer",
+        "icon": "$(refresh)"
       }
     ],
     "menus": {
@@ -256,6 +281,11 @@
           "command": "flutterDesigner.hotRestart",
           "when": "view == flutterDesigner.session && flutterDesigner.connected",
           "group": "navigation"
+        },
+        {
+          "command": "flutterDesigner.refreshPalettePreviews",
+          "when": "view == flutterDesigner.palette && flutterDesigner.connected",
+          "group": "1_previews"
         }
       ],
       "view/item/context": [
@@ -313,6 +343,26 @@
           "command": "flutterDesigner.insertAsset",
           "when": "view == flutterDesigner.assets && viewItem == imageAsset && flutterDesigner.connected",
           "group": "inline"
+        },
+        {
+          "command": "flutterDesigner.copyWidget",
+          "when": "view == flutterDesigner.widgetTree && viewItem =~ /designNode/",
+          "group": "4_clipboard@1"
+        },
+        {
+          "command": "flutterDesigner.cutWidget",
+          "when": "view == flutterDesigner.widgetTree && viewItem =~ /designNode/",
+          "group": "4_clipboard@2"
+        },
+        {
+          "command": "flutterDesigner.pasteWidget",
+          "when": "view == flutterDesigner.widgetTree && viewItem =~ /designNode/",
+          "group": "4_clipboard@3"
+        },
+        {
+          "command": "flutterDesigner.extractWidget",
+          "when": "view == flutterDesigner.widgetTree && viewItem =~ /designNode/",
+          "group": "2_structure@4"
         }
       ],
       "editor/context": [
@@ -364,6 +414,24 @@
         "key": "ctrl+alt+d",
         "mac": "cmd+alt+d",
         "when": "flutterDesigner.connected"
+      },
+      {
+        "command": "flutterDesigner.copyWidget",
+        "key": "ctrl+c",
+        "mac": "cmd+c",
+        "when": "focusedView == flutterDesigner.widgetTree"
+      },
+      {
+        "command": "flutterDesigner.cutWidget",
+        "key": "ctrl+x",
+        "mac": "cmd+x",
+        "when": "focusedView == flutterDesigner.widgetTree"
+      },
+      {
+        "command": "flutterDesigner.pasteWidget",
+        "key": "ctrl+v",
+        "mac": "cmd+v",
+        "when": "focusedView == flutterDesigner.widgetTree"
       }
     ],
     "configuration": {
@@ -415,7 +483,7 @@
     "watch": "tsc -p . --watch",
     "test": "npm run build && node --test \"out/test/unit/*.test.js\"",
     "e2e": "tsc -p . && node out/test/e2e/mvpFlow.js",
-    "package": "vsce package --no-dependencies"
+    "package": "node scripts/package.mjs"
   },
   "dependencies": {
     "ws": "^8.18.0"
@@ -427,5 +495,9 @@
     "@vscode/test-electron": "^3.1.0",
     "esbuild": "^0.24.0",
     "typescript": "^5.7.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/josuemoraisgh/FlutterDesigner.git"
   }
 }

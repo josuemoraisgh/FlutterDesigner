@@ -29,6 +29,9 @@ Validado ponta a ponta contra um app Windows real (Flutter 3.50.1 / Dart 3.14):
 | **Fase 2**: closure de `onPressed` extraída para `_onLimparPressed()` | E2E + engine |
 | **Fase 2**: preview PNG do widget selecionado, renderizado pelo Flutter | E2E + runtime |
 | **Fase 2**: `Positioned` em Stack, BorderRadius, BoxConstraints, `copyWith` de tema, ícones | engine + runtime |
+| **Fase 2**: preview real dos itens da paleta (TextField, Card, Chip… com o tema do app) | E2E + runtime |
+| **Fase 2**: copiar/colar entre listas com imports; undo | E2E + engine |
+| **Fase 2**: engine AOT empacotado; retry automático da corrida do build Windows | VS Code |
 
 Veja [docs/architecture.md](docs/architecture.md), [docs/protocol.md](docs/protocol.md), os [ADRs](docs/adr/) e [limitações conhecidas](docs/known-issues.md).
 
@@ -61,6 +64,15 @@ docs/                         Arquitetura, protocolo, ADRs, limitações.
 
 O `lib/main.dart` e os builds release não são tocados: o runtime só é importado pelo entrypoint
 gerado, e é `dev_dependency`.
+
+## Instalar a extensão (.vsix)
+
+```bash
+cd packages/vscode_extension && npm install && npm run package   # gera flutter-designer-0.1.0.vsix
+code --install-extension flutter-designer-0.1.0.vsix
+```
+
+O pacote inclui o code engine compilado (AOT) e uma cópia do runtime. Requer a extensão Dart/Flutter.
 
 ## Desenvolvimento e testes
 

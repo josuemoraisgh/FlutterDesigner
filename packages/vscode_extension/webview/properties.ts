@@ -290,11 +290,13 @@ function glyph(className: string, name: string): HTMLElement | null {
 
 let pickerTarget: { p: Json; ctx: Ctx } | null = null;
 let pickerQuery = '';
+let pickerClass = 'Icons';
 
 function openIconPicker(p: Json, ctx: Ctx): void {
   pickerTarget = { p, ctx };
   pickerQuery = '';
   const className = p.value?.kind === 'preset' ? p.value.className : 'Icons';
+  pickerClass = className;
   if (!iconCache.has(className)) send({ type: 'requestIcons', className });
   renderPicker(className);
 }
@@ -324,7 +326,26 @@ function renderPicker(className: string): void {
   });
   const matches = (data?.icons ?? []).filter((i) => !pickerQuery || String(i.name).toLowerCase().includes(pickerQuery)).slice(0, 240);
   picker.replaceChildren(
-    el('div', { className: 'picker-head' }, el('strong', {}, className), search, el('button', { className: 'icon', onclick: close }, '✕')),
+    el(
+      'div',
+      { className: 'picker-head' },
+      ...['Icons', 'CupertinoIcons'].map((name) =>
+        el(
+          'button',
+          {
+            className: `tab ${name === className ? 'on' : ''}`,
+            onclick: () => {
+              if (!iconCache.has(name)) send({ type: 'requestIcons', className: name });
+              pickerClass = name;
+              renderPicker(name);
+            },
+          },
+          name,
+        ),
+      ),
+      search,
+      el('button', { className: 'icon', onclick: close }, '✕'),
+    ),
     data
       ? el(
           'div',
@@ -594,7 +615,7 @@ window.addEventListener('message', (event: MessageEvent) => {
     case 'icons':
       iconCache.set(message.className, { icons: message.icons, fontUri: message.fontUri });
       ensureFont(message.className, message.fontUri);
-      if (pickerTarget) renderPicker(message.className);
+      if (pickerTarget) renderPicker(pickerClass);
       render();
       break;
     case 'assets':

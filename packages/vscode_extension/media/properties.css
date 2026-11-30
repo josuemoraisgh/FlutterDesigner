@@ -89,3 +89,5 @@ button.icon:hover, button.fx:hover { color: var(--vscode-foreground); }
 .picker-cell .glyph { font-size: 24px; }
 .picker-name { font-size: 0.75em; overflow: hidden; text-overflow: ellipsis; max-width: 70px; white-space: nowrap; }
 .row.event { grid-template-columns: minmax(80px, 38%) 1fr auto auto; }
+.picker-head .tab { background: transparent; color: var(--vscode-descriptionForeground); border-bottom: 2px solid transparent; }
+.picker-head .tab.on { color: var(--vscode-foreground); border-bottom-color: var(--vscode-focusBorder); }

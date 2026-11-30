@@ -289,6 +289,11 @@ export class RuntimeClient implements Disposable {
     return this.invoke(Methods.screenshot, { ...(target as Record<string, unknown>), maxSize });
   }
 
+  /** Real rendering of a palette entry (generated preview factories). */
+  renderPreview(id: string, maxSize = 240): Promise<Screenshot & { available?: boolean }> {
+    return this.invoke(Methods.renderPreview, { id, maxSize });
+  }
+
   /** Automation: synthetic pointer input through the real gesture pipeline. */
   simulatePointer(kind: 'tap' | 'hover' | 'drag', x: number, y: number, to?: { x: number; y: number }): Promise<unknown> {
     return this.invoke(Methods.simulatePointer, { kind, x, y, toX: to?.x, toY: to?.y });

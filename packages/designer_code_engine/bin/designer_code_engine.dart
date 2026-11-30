@@ -16,12 +16,11 @@ import 'package:designer_code_engine/designer_code_engine.dart';
 ///     dart run designer_code_engine project-info <projectRoot>
 Future<void> main(List<String> args) async {
   if (args.isNotEmpty && args.first == 'generate-entrypoint') {
-    final ProjectInfo project = ProjectInfo.load(args.length > 1 ? args[1] : Directory.current.path);
-    final Map<String, Object?> result = const EntrypointGenerator().generate(
-      project,
-      target: args.length > 2 ? args[2] : 'lib/main.dart',
-    );
+    final DesignerCodeEngine engine = DesignerCodeEngine.open(projectRoot: args.length > 1 ? args[1] : Directory.current.path);
+    final Map<String, Object?> result = await engine.generateEntrypoint(target: args.length > 2 ? args[2] : 'lib/main.dart');
     stdout.writeln(result['path']);
+    stdout.writeln('previews: ${(result['previews']! as Map<String, Object?>)['count']}');
+    await engine.dispose();
     return;
   }
   if (args.isNotEmpty && args.first == 'project-info') {

@@ -107,6 +107,33 @@ export function registerCommands(deps: {
       if (definition) await session.insertIntoSelected(definition.id);
     }),
     register('flutterDesigner.refreshPalette', () => palette.refresh()),
+    register('flutterDesigner.copyWidget', (node?: TreeNode) => withTarget(node, async (s) => void (await s.copySelected()))),
+    register('flutterDesigner.cutWidget', (node?: TreeNode) => withTarget(node, (s) => s.cutSelected())),
+    register('flutterDesigner.pasteWidget', (node?: TreeNode) => withTarget(node, (s) => s.pasteIntoSelection())),
+    register('flutterDesigner.extractWidget', (node?: TreeNode) =>
+      withTarget(node, async (s) => {
+        // Reuse the Dart Analysis Server's own "Extract Widget" refactoring.
+        const d = s.selection?.description;
+        if (!d) throw new Error('Select a widget first.');
+        const document = await vscode.workspace.openTextDocument(vscode.Uri.file(s.selection!.path));
+        const range = new vscode.Range(document.positionAt(d.node.offset), document.positionAt(d.node.end));
+        await vscode.window.showTextDocument(document, { selection: range, viewColumn: vscode.ViewColumn.One });
+        const actions =
+          (await vscode.commands.executeCommand<vscode.CodeAction[]>(
+            'vscode.executeCodeActionProvider',
+            document.uri,
+            range,
+            vscode.CodeActionKind.RefactorExtract.value,
+          )) ?? [];
+        const extract = actions.find((a) => /extract widget/i.test(a.title));
+        if (!extract) throw new Error('The Dart analysis server offered no "Extract Widget" refactoring here.');
+        if (extract.edit) await vscode.workspace.applyEdit(extract.edit);
+        if (extract.command) await vscode.commands.executeCommand(extract.command.command, ...(extract.command.arguments ?? []));
+        if (document.isDirty) await document.save();
+        await s.hotReload();
+        await s.refreshTree();
+      }),
+    ),
     register('flutterDesigner.discoverPackage', (node?: { name?: string }) => (node?.name ? palette.discover(node.name) : undefined)),
     register('flutterDesigner.showLog', () => log.show()),
     register('flutterDesigner.revealInDesigner', async () => {

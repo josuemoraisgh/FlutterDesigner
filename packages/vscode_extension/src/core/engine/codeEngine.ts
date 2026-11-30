@@ -33,6 +33,12 @@ export interface PropertyInfo {
   properties?: PropertyInfo[];
 }
 
+export interface CopiedWidget {
+  source: string;
+  imports: { uri: string; prefix?: string }[];
+  className: string;
+}
+
 export interface IconInfo {
   name: string;
   codePoint: number;
@@ -123,6 +129,8 @@ export interface CodeEngine {
   discoverPackage(name: string): Promise<WidgetDefinitionInfo[]>;
   wrappers(): Promise<WidgetDefinitionInfo[]>;
   icons(className: 'Icons' | 'CupertinoIcons'): Promise<IconInfo[]>;
+  copyWidget(file: string, content: string | undefined, target: SourceTarget): Promise<CopiedWidget>;
+  generatePreviews(): Promise<{ path: string; count: number; ids: string[]; dropped: string[] }>;
   projectInfo(): Promise<Record<string, any>>;
   generateEntrypoint(target?: string): Promise<{ path: string; relativePath: string; runtimeDependencyPresent: boolean }>;
   filesChanged(files: string[]): Promise<void>;
@@ -219,6 +227,14 @@ export class CodeEngineProcess implements CodeEngine {
 
   icons(className: 'Icons' | 'CupertinoIcons'): Promise<IconInfo[]> {
     return this.rpc.request('icons', { className });
+  }
+
+  copyWidget(file: string, content: string | undefined, target: SourceTarget): Promise<CopiedWidget> {
+    return this.rpc.request('copyWidget', { file, content, target });
+  }
+
+  generatePreviews(): Promise<{ path: string; count: number; ids: string[]; dropped: string[] }> {
+    return this.rpc.request('generatePreviews');
   }
 
   projectInfo(): Promise<Record<string, any>> {

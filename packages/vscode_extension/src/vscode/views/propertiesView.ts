@@ -1,5 +1,6 @@
 import * as crypto from 'crypto';
 import * as fs from 'fs';
+import * as os from 'os';
 import * as path from 'path';
 import * as vscode from 'vscode';
 import { Logger, describeError } from '../../core/logger';
@@ -79,10 +80,13 @@ export class PropertiesViewProvider implements vscode.WebviewViewProvider {
     void this.view?.webview.postMessage(message);
   }
 
-  private fontRoots(): { material?: vscode.Uri; cupertino?: vscode.Uri } {
+  private fontRoots(): { material?: vscode.Uri; pubCache: vscode.Uri } {
     const flutterRoot = resolveToolchain().flutterRoot;
     const material = flutterRoot ? path.join(flutterRoot, 'bin', 'cache', 'artifacts', 'material_fonts', 'materialicons-regular.otf') : undefined;
-    return { material: material && fs.existsSync(material) ? vscode.Uri.file(material) : undefined };
+    const pubCache =
+      process.env.PUB_CACHE ??
+      (process.platform === 'win32' ? path.join(process.env.LOCALAPPDATA ?? '', 'Pub', 'Cache') : path.join(os.homedir(), '.pub-cache'));
+    return { material: material && fs.existsSync(material) ? vscode.Uri.file(material) : undefined, pubCache: vscode.Uri.file(pubCache) };
   }
 
   resolveWebviewView(view: vscode.WebviewView): void {
@@ -96,6 +100,8 @@ export class PropertiesViewProvider implements vscode.WebviewViewProvider {
         media,
         vscode.Uri.joinPath(this.extensionUri, 'out', 'webview'),
         ...(fonts.material ? [vscode.Uri.file(path.dirname(fonts.material.fsPath))] : []),
+        // Icon fonts shipped by packages (e.g. cupertino_icons).
+        fonts.pubCache,
         ...(vscode.workspace.workspaceFolders ?? []).map((f) => f.uri),
       ],
     };
@@ -170,7 +176,11 @@ export class PropertiesViewProvider implements vscode.WebviewViewProvider {
           break;
         case 'requestIcons': {
           const icons = await session.engine.icons(message.className);
-          const font = message.className === 'Icons' ? this.fontRoots().material : undefined;
+          const cupertino =
+            message.className === 'CupertinoIcons'
+              ? ((await session.engine.projectInfo()).iconFonts?.CupertinoIcons as string | undefined)
+              : undefined;
+          const font = message.className === 'Icons' ? this.fontRoots().material : cupertino ? vscode.Uri.file(cupertino) : undefined;
           this.post({
             type: 'icons',
             className: message.className,

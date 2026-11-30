@@ -77,6 +77,10 @@ export class VsCodeInteraction implements UserInteraction {
   focusProperties(): void {
     this.focusPropertiesView();
   }
+
+  async writeClipboard(text: string): Promise<void> {
+    await vscode.env.clipboard.writeText(text);
+  }
 }
 
 /**

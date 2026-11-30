@@ -25,6 +25,7 @@ export const Methods = {
   cancelPlacement: 'cancelPlacement',
   simulatePointer: 'simulatePointer',
   screenshot: 'screenshot',
+  renderPreview: 'renderPreview',
 } as const;
 
 export const Events = {
@@ -137,7 +138,10 @@ export type DesignerAction =
   | 'primaryEdit'
   | 'moveUp'
   | 'moveDown'
-  | 'toggleMode';
+  | 'toggleMode'
+  | 'copy'
+  | 'cut'
+  | 'paste';
 
 export interface ActionRequestedEvent {
   action: DesignerAction;

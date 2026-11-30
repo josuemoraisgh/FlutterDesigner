@@ -17,12 +17,17 @@ o harness E2E faz retry automático). Se persistir: `flutter clean`.
 
 * Mover widget para um pai declarado em **outro arquivo** não é suportado (recusado com mensagem).
 * Valores compostos: até 2 níveis de aninhamento no painel; `copyWith` só no último nível do caminho.
-* Preview mostra o widget **selecionado** (renderizado pelo app); itens da paleta ainda não têm preview.
-* Ícones `CupertinoIcons` aparecem pelo nome (a fonte do pacote ainda não é carregada no webview).
+* Previews da paleta são gerados ao iniciar a sessão; widgets novos do projeto aparecem após
+  "Refresh Palette Previews" (regenera + hot reload). Itens sem tamanho visível não têm imagem.
+* Colar código que referencia membros locais (variáveis/métodos da classe de origem) é rejeitado pela
+  validação — o designer não inventa essas declarações.
+* "Extract as Widget…" depende do Dart-Code (Analysis Server) para pedir o nome e aplicar o refactoring.
 * Nós dentro de `for`/spread/`if-else`: propriedades editáveis (template), mas excluir/duplicar são
   recusados — edite o construto no código.
 * Apps iniciados sem o entrypoint do designer: a extensão detecta e orienta, mas não oferece modo "básico"
   via Inspector.
-* O engine roda via `dart run` a partir do pacote (desenvolvimento); empacotar o AOT no VSIX está no roadmap.
+* O `.vsix` (`npm run package`) inclui o engine AOT e uma cópia do runtime; ao habilitar um projeto, a
+  dependência `path:` aponta para essa cópia (muda a cada versão da extensão) até o runtime ser publicado.
+* A extensão é publicada sem licença definida (`--skip-license`): escolha a licença do projeto.
 * Multi-seleção, temas, viewport, estados, preview isolado, design-time data, navegação e state management:
   fases 2–3 (arquitetura preparada, não implementados).

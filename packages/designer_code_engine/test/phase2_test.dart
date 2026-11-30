@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:test/test.dart';
 
 import 'test_support.dart';
@@ -198,6 +200,45 @@ TextField(
       expect(out, has('TextField(onChanged: _onTextFieldChanged)'));
       expect(out, contains('void _onTextFieldChanged(String texto) {\n    debugPrint(texto);\n  }'));
     });
+  });
+
+  test('palette previews file is generated and compiles (bad entries dropped)', () async {
+    final Map<String, Object?> result = await f.engine.generatePreviews();
+    expect(result['count'], greaterThan(50));
+    expect(result['ids'], containsAll(<String>['sdk:Text', 'sdk:ElevatedButton', 'project:ClienteCard']));
+    expect(result['ids'], isNot(contains('project:PedidoTile')), reason: 'needs user input');
+    final String content = File(result['path']! as String).readAsStringSync();
+    expect(content, contains("'sdk:Expanded': () => p"));
+    expect(content, contains('designerPreviewHost'));
+    expect(result['validated'], isTrue);
+    expect(File('${EngineFixture.root}/lib/__flutter_designer_previews__.dart').existsSync(), isFalse);
+  });
+
+  test('copy/paste carries the imports the widget needs to another file', () async {
+    final String source = screenFile(
+      "import 'package:material_ui/material_ui.dart';\nimport 'package:sample_app/widgets/cliente_card.dart' as cards;",
+      "Column(children: [cards.ClienteCard(nome: 'Ana', foto: 'a.png'), Icon(Icons.add, color: Colors.red)])",
+    );
+    final Map<String, Object?> copied = await f.engine.copyWidget(
+      EngineFixture.screen,
+      content: source,
+      target: loc(source, 'Column('),
+    );
+    final List<Object?> imports = copied['imports']! as List<Object?>;
+    expect(imports, contains(equals(<String, Object?>{'uri': 'package:material_ui/material_ui.dart'})));
+    expect(imports, contains(equals(<String, Object?>{'uri': 'package:sample_app/widgets/cliente_card.dart', 'prefix': 'cards'})));
+
+    final String target = screenFile("import 'package:flutter/widgets.dart';", 'Row(children: [])');
+    final Map<String, Object?> pasted = await f.edit(target, 'insertWidget', <String, Object?>{
+      'parent': loc(target, 'Row('),
+      'widget': <String, Object?>{'source': copied['source']},
+      'imports': imports,
+    });
+    expect(pasted['status'], 'ok', reason: '$pasted');
+    final String out = pasted['newContent']! as String;
+    expect(out, contains("import 'package:material_ui/material_ui.dart';"));
+    expect(out, contains("import 'package:sample_app/widgets/cliente_card.dart' as cards;"));
+    expect(out, has("cards.ClienteCard(nome: 'Ana', foto: 'a.png')"));
   });
 
   test('icon browser data comes from constant evaluation', () async {

@@ -269,6 +269,33 @@ async function main(): Promise<void> {
     assert.equal(await session.undo(), true);
     assert.equal(fs.readFileSync(screen, 'utf8'), original);
 
+    step('Phase 2: palette previews rendered offscreen by the app (with its theme)');
+    for (const id of ['sdk:ElevatedButton', 'sdk:TextField', 'sdk:Chip', 'sdk:Card']) {
+      const shot = await runtime.renderPreview(id, 200);
+      assert.ok(shot.png && Buffer.from(shot.png, 'base64').subarray(1, 4).toString() === 'PNG', `${id} preview`);
+      if (process.env.FD_SAVE_PREVIEW && id === 'sdk:TextField') {
+        fs.writeFileSync(process.env.FD_SAVE_PREVIEW.replace(/\.png$/, '-palette.png'), Buffer.from(shot.png, 'base64'));
+      }
+      console.log(`  ${id}: ${shot.logicalSize?.map((v) => Math.round(v)).join('×')} px`);
+    }
+    await session.refreshTree();
+    assert.ok(!flatten(session.tree!.roots).some((n) => n.type === 'Card'), 'previews never enter the design tree');
+
+    step('Phase 2: copy a widget and paste it as a sibling in another list (imports carried)');
+    const spacer = flatten(session.tree!.roots).find((n) => n.type === 'SizedBox')!;
+    await session.select({ id: spacer.id });
+    await waitForEvent(session.onDidChangeSelection, (s) => s?.node.id === spacer.id && !!s.description, 15000, 'sizedbox selection');
+    const copied = await session.copySelected();
+    assert.equal(copied.source, 'const SizedBox(height: 12)');
+    const textButton = findNode('TextButton')!;
+    await session.select({ id: textButton.id });
+    await waitForEvent(session.onDidChangeSelection, (s) => s?.node.id === textButton.id && !!s.description, 15000, 'button selection');
+    assert.equal((await session.pasteIntoSelection()).status, 'applied');
+    const pasted = fs.readFileSync(screen, 'utf8');
+    assert.ok(/child: const Text\('Limpar'\),\s*\),\s*const SizedBox\(height: 12\),/.test(pasted), 'pasted right after the TextButton');
+    assert.equal(await session.undo(), true);
+    assert.equal(fs.readFileSync(screen, 'utf8'), original);
+
     step('Back to RUN mode: the same button works normally');
     await session.setMode('run');
     const b2: NodeDetails = await details(findNode('ElevatedButton')!);

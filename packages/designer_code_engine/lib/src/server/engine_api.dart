@@ -36,6 +36,11 @@ class EngineApi {
         content: p['content'] as String?,
         target: _map(p, 'target'),
       ))
+      ..register('copyWidget', (Map<String, Object?> p) => _requireEngine.copyWidget(
+        _file(p),
+        content: p['content'] as String?,
+        target: _map(p, 'target'),
+      ))
       ..register('outline', (Map<String, Object?> p) => _requireEngine.outline(_file(p), content: p['content'] as String?))
       ..register('edit', (Map<String, Object?> p) => _requireEngine.edit(
         _file(p),
@@ -48,8 +53,9 @@ class EngineApi {
       ..register('wrappers', (_) => _requireEngine.wrappers())
       ..register('icons', (Map<String, Object?> p) => _requireEngine.icons((p['className'] as String?) ?? 'Icons'))
       ..register('projectInfo', (_) async => _requireEngine.projectInfo())
-      ..register('generateEntrypoint', (Map<String, Object?> p) async =>
+      ..register('generateEntrypoint', (Map<String, Object?> p) =>
           _requireEngine.generateEntrypoint(target: (p['target'] as String?) ?? 'lib/main.dart'))
+      ..register('generatePreviews', (_) => _requireEngine.generatePreviews())
       ..register('filesChanged', (Map<String, Object?> p) async {
         await _requireEngine.filesChanged(<String>[for (final Object? f in (p['files'] as List<Object?>? ?? const <Object?>[])) '$f']);
         return null;

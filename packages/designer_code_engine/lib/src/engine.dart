@@ -2,6 +2,8 @@ import 'package:analyzer/dart/analysis/results.dart';
 import 'package:analyzer/dart/analysis/session.dart';
 import 'package:analyzer/dart/constant/value.dart';
 import 'package:analyzer/dart/element/element.dart';
+import 'dart:io';
+
 import 'package:path/path.dart' as p;
 
 import 'analysis/analysis_workspace.dart';
@@ -17,9 +19,11 @@ import 'edits/operations/wrap_operations.dart';
 import 'edits/text_edit.dart';
 import 'engine_exception.dart';
 import 'model/source_outline.dart';
+import 'model/widget_clipboard.dart';
 import 'model/widget_describer.dart';
 import 'model/widget_node.dart';
 import 'project/entrypoint_generator.dart';
+import 'project/preview_generator.dart';
 import 'project/project_info.dart';
 import 'registry/providers.dart';
 import 'registry/widget_definition.dart';
@@ -138,6 +142,22 @@ class DesignerCodeEngine {
     });
   }
 
+  /// Source + required imports of a widget, for copy/paste across files.
+  Future<Map<String, Object?>> copyWidget(String file, {String? content, required Map<String, Object?> target}) {
+    final String path = _path(file);
+    return _withOptionalContent(path, content, () async {
+      final ResolvedUnitResult unit = await workspace.resolve(path);
+      final NodeLocator locator = NodeLocator(unit.unit);
+      final Object? line = target['line'];
+      final Object? column = target['column'];
+      final WidgetNode? node = line is int && column is int
+          ? locator.atCreationOffset(LineColumn.offsetOf(unit.lineInfo, line, column))
+          : null;
+      if (node == null) throw EngineException('nodeNotFound', 'No widget constructor call at $target in $path');
+      return WidgetClipboard.copy(unit, node).toJson();
+    });
+  }
+
   Future<Map<String, Object?>> outline(String file, {String? content}) {
     final String path = _path(file);
     return _withOptionalContent(path, content, () async => SourceOutline.build(await workspace.resolve(path)));
@@ -165,7 +185,16 @@ class DesignerCodeEngine {
     for (final WidgetDefinition d in await registry.wrappers()) d.toJson(),
   ];
 
-  Map<String, Object?> projectInfo() => _project.toJson();
+  Map<String, Object?> projectInfo() {
+    final PackageLocation? cupertino = _project.packages['cupertino_icons'];
+    final String? cupertinoFont = cupertino == null ? null : p.join(cupertino.root, 'assets', 'CupertinoIcons.ttf');
+    return <String, Object?>{
+      ..._project.toJson(),
+      'iconFonts': <String, Object?>{
+        if (cupertinoFont != null && File(cupertinoFont).existsSync()) 'CupertinoIcons': cupertinoFont,
+      },
+    };
+  }
 
   final Map<String, List<Map<String, Object?>>> _iconCache = <String, List<Map<String, Object?>>>{};
 
@@ -201,8 +230,14 @@ class DesignerCodeEngine {
     return _iconCache[className] = icons;
   }
 
-  Map<String, Object?> generateEntrypoint({String target = 'lib/main.dart'}) =>
-      entrypoints.generate(_project, target: target);
+  /// Generates the palette previews (validated) and the designer entrypoint.
+  Future<Map<String, Object?>> generateEntrypoint({String target = 'lib/main.dart'}) async {
+    final Map<String, Object?> previews = await generatePreviews();
+    return <String, Object?>{...entrypoints.generate(_project, target: target), 'previews': previews};
+  }
+
+  Future<Map<String, Object?>> generatePreviews() =>
+      PreviewGenerator(workspace: workspace, project: _project, registry: registry).generate();
 
   /// Files changed on disk. Reloads project metadata when pubspec /
   /// package config / designer metadata changed; refreshes the registry

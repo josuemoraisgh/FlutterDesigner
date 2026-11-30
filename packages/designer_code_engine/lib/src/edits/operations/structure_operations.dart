@@ -108,7 +108,10 @@ bool _destinationIsConst(WidgetNode parent, Slot slot) {
   return parent.isConst;
 }
 
-/// `insertWidget {parent, slot?, before?, after?, index?, widget: {definitionId}|{source}, arguments?, strategy?, positioned?}`
+/// `insertWidget {parent, slot?, before?, after?, index?, widget: {definitionId}|{source}, arguments?, strategy?, positioned?, imports?}`
+///
+/// `imports: [{uri, prefix?}]` (paste) adds the import directives the pasted
+/// source needs, through the change builder (no duplicates).
 ///
 /// `positioned: {left, top}` (drops into a Stack) wraps the new widget in
 /// `Positioned(left:, top:, child:)` — absolute coordinates only exist inside
@@ -136,7 +139,12 @@ class InsertWidgetOperation extends EditOperation {
     TextEdit? mine;
     String? snippetText;
     String label = 'Insert widget';
+    final List<Object?> imports = (params['imports'] as List<Object?>?) ?? const <Object?>[];
     final List<TextEdit> edits = await context.buildEdits((builder, names) {
+      for (final Object? i in imports) {
+        if (i is! Map || i['uri'] is! String) continue;
+        builder.importLibrary(Uri.parse(i['uri']! as String), prefix: i['prefix'] as String?);
+      }
       final WidgetSnippet snippet = SnippetFactory.build(widget, definition, names, arguments: arguments);
       label = 'Insert ${snippet.label}';
       snippetText = snippet.render(inConstContext: _destinationIsConst(parent, slot));

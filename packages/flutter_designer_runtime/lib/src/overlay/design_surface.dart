@@ -41,6 +41,25 @@ class DesignerSurface extends StatelessWidget {
           // designer overlay (and overlay repaints never repaint the app).
           KeyedSubtree(key: controller.appKey, child: RepaintBoundary(child: child)),
           _DesignInputLayer(controller: controller, passthrough: passthrough, painter: painter),
+          // Offscreen host for palette previews: laid out and painted (so it
+          // can be captured) but far outside the visible area.
+          Positioned(
+            left: -100000,
+            top: 0,
+            width: 480,
+            height: 360,
+            child: IgnorePointer(
+              child: ValueListenableBuilder<Widget?>(
+                valueListenable: controller.previewWidget,
+                builder: (BuildContext context, Widget? preview, Widget? _) => preview == null
+                    ? const SizedBox.shrink()
+                    : Align(
+                        alignment: Alignment.topLeft,
+                        child: RepaintBoundary(key: controller.previewKey, child: preview),
+                      ),
+              ),
+            ),
+          ),
         ],
       ),
     );

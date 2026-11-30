@@ -100,7 +100,8 @@ class DesignerServiceExtensions {
       ..register(DesignerMethods.beginPlacement, _beginPlacement)
       ..register(DesignerMethods.cancelPlacement, _cancelPlacement)
       ..register(DesignerMethods.simulatePointer, _simulatePointer)
-      ..register(DesignerMethods.screenshot, _screenshot);
+      ..register(DesignerMethods.screenshot, _screenshot)
+      ..register(DesignerMethods.renderPreview, _renderPreview);
   }
 
   Map<String, Object?> _handshake(Map<String, String> params) {
@@ -228,6 +229,16 @@ class DesignerServiceExtensions {
       maxSize: double.tryParse(params['maxSize'] ?? '') ?? 320,
     );
     return shot ?? const <String, Object?>{'png': null};
+  }
+
+  Future<Map<String, Object?>> _renderPreview(Map<String, String> params) async {
+    final String? id = params['id'];
+    if (id == null) throw DesignerProtocolException('invalidParams', 'id is required');
+    final Map<String, Object?>? shot = await controller.renderPreview(
+      id,
+      maxSize: double.tryParse(params['maxSize'] ?? '') ?? 240,
+    );
+    return shot ?? <String, Object?>{'png': null, 'available': controller.previews.factories.containsKey(id)};
   }
 
   int _syntheticPointer = 0x5D000;

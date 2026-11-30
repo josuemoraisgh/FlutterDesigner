@@ -38,7 +38,17 @@ export function activate(context: vscode.ExtensionContext): FlutterDesignerApi {
     return root ? sessions.engineFor(root) : undefined;
   };
 
-  const palette = new PaletteProvider(engineForWorkspace, logger);
+  // Palette previews: rendered by the running app on hover, cached per session.
+  const previewCache = new Map<string, string | null>();
+  const palettePreview = async (id: string): Promise<string | undefined> => {
+    const session = sessions.session;
+    if (!session) return undefined;
+    if (previewCache.has(id)) return previewCache.get(id) ?? undefined;
+    const shot = await session.runtime.renderPreview(id, 240);
+    previewCache.set(id, shot.png ?? null);
+    return shot.png ?? undefined;
+  };
+  const palette = new PaletteProvider(engineForWorkspace, logger, palettePreview);
   const assets = new AssetsProvider(engineForWorkspace, logger);
   const tree = new WidgetTreeProvider(logger);
   const status = new SessionStatus();
@@ -73,6 +83,15 @@ export function activate(context: vscode.ExtensionContext): FlutterDesignerApi {
     tree.attachView(treeView),
     vscode.window.registerTreeDataProvider('flutterDesigner.session', status),
     vscode.window.registerTreeDataProvider('flutterDesigner.assets', assets),
+    vscode.commands.registerCommand('flutterDesigner.refreshPalettePreviews', async () => {
+      const session = sessions.session;
+      if (!session) return;
+      const result = await session.engine.generatePreviews();
+      await session.hotReload();
+      previewCache.clear();
+      logger.info(`Palette previews: ${result.count} (dropped: ${result.dropped.join(', ') || 'none'})`);
+      void palette.refresh();
+    }),
     vscode.commands.registerCommand('flutterDesigner.insertAsset', async (item?: { path: string }) => {
       const session = sessions.session;
       if (!session || !item) return;
@@ -85,6 +104,7 @@ export function activate(context: vscode.ExtensionContext): FlutterDesignerApi {
 
   sessions.onDidChangeState((state) => status.setState(state));
   sessions.onDidChangeSession((session) => {
+    previewCache.clear();
     tree.setSession(session);
     status.setSession(session);
     properties?.setSession(session);

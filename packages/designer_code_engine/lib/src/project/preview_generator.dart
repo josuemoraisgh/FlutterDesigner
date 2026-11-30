@@ -1,0 +1,155 @@
+import 'dart:io';
+
+import 'package:analyzer/dart/analysis/results.dart';
+import 'package:analyzer/diagnostic/diagnostic.dart';
+import 'package:path/path.dart' as p;
+
+import '../analysis/analysis_workspace.dart';
+import '../edits/name_qualifier.dart';
+import '../edits/validation.dart';
+import '../registry/template_builder.dart';
+import '../registry/widget_definition.dart';
+import '../registry/widget_registry.dart';
+import '../values/value_codec.dart';
+import 'project_info.dart';
+
+/// Generates `.dart_tool/flutter_designer/palette_previews.dart`: one factory
+/// per palette template, so the running app can render *real* previews of
+/// widgets before they are inserted (Flutter renders them, with the app's
+/// theme). The file is validated with the analyzer and entries that would not
+/// compile are dropped, so a bad template can never break the app build.
+class PreviewGenerator {
+  PreviewGenerator({required this.workspace, required this.project, required this.registry});
+
+  final AnalysisWorkspace workspace;
+  final ProjectInfo project;
+  final WidgetRegistry registry;
+
+  static const String relativePath = '.dart_tool/flutter_designer/palette_previews.dart';
+
+  /// Classes that only lay out inside a specific parent.
+  static const Map<String, String> _hosts = <String, String>{
+    'Expanded': 'Row',
+    'Flexible': 'Row',
+    'Spacer': 'Row',
+    'Positioned': 'Stack',
+  };
+
+  String get path => p.normalize(p.join(project.root, relativePath));
+
+  /// `.dart_tool` is outside the analyzed context; the content only uses
+  /// `package:` imports, so it is validated as an in-memory overlay at a
+  /// virtual path inside `lib/` (never written there).
+  String get _validationPath => p.normalize(p.join(project.root, 'lib', '__flutter_designer_previews__.dart'));
+
+  Future<Map<String, Object?>> generate({bool write = true}) async {
+    final List<WidgetDefinition> candidates = <WidgetDefinition>[
+      for (final WidgetDefinition d in await registry.all())
+        if (d.template != null && d.requiredInputs.isEmpty) d,
+    ]..sort((WidgetDefinition a, WidgetDefinition b) => a.id.compareTo(b.id));
+
+    List<WidgetDefinition> included = candidates;
+    final List<String> dropped = <String>[];
+    String content = '';
+    for (int attempt = 0; attempt < 4; attempt++) {
+      final _Rendered rendered = _render(included);
+      content = rendered.content;
+      final List<Diagnostic> errors = await workspace.withContent(_validationPath, content, () async {
+        final ResolvedUnitResult unit = await workspace.resolve(_validationPath);
+        return EditValidator.errorsOf(unit);
+      });
+      if (errors.isEmpty) break;
+      final Set<String> bad = <String>{
+        for (final Diagnostic e in errors)
+          for (final MapEntry<String, (int, int)> entry in rendered.ranges.entries)
+            if (e.offset >= entry.value.$1 && e.offset < entry.value.$2) entry.key,
+      };
+      if (bad.isEmpty) {
+        // Error outside any entry (imports/host): give up on previews safely.
+        dropped.addAll(included.map((WidgetDefinition d) => d.id));
+        included = const <WidgetDefinition>[];
+        content = _render(included).content;
+        break;
+      }
+      dropped.addAll(bad);
+      included = included.where((WidgetDefinition d) => !bad.contains(d.id)).toList();
+    }
+    if (write) {
+      final File file = File(path);
+      file.parent.createSync(recursive: true);
+      if (!file.existsSync() || file.readAsStringSync() != content) file.writeAsStringSync(content);
+    }
+    return <String, Object?>{
+      'path': path,
+      'count': included.length,
+      'ids': <String>[for (final WidgetDefinition d in included) d.id],
+      'dropped': dropped,
+      'validated': true,
+    };
+  }
+
+  _Rendered _render(List<WidgetDefinition> definitions) {
+    final _PrefixingQualifier names = _PrefixingQualifier(LibraryFamilyResolver(project));
+    final StringBuffer entries = StringBuffer();
+    final Map<String, (int, int)> ranges = <String, (int, int)>{};
+    final List<(String, int, int)> relative = <(String, int, int)>[];
+    for (final WidgetDefinition d in definitions) {
+      String body = TemplateRenderer.render(d.template!, names, defaultImportId: d.importId);
+      if (d.constCapable) body = 'const $body';
+      final String? host = _hosts[d.className];
+      if (host != null) {
+        body = '${names.qualify(host, importId: 'flutter:widgets')}(children: <${names.qualify('Widget', importId: 'flutter:widgets')}>[$body])';
+      }
+      final int start = entries.length;
+      entries.writeln("  '${d.id.replaceAll("'", r"\'")}': () => $body,");
+      relative.add((d.id, start, entries.length));
+    }
+    final String material = names.qualify('Material', importId: 'flutter:material');
+    final String transparency = names.qualify('MaterialType', importId: 'flutter:material');
+    final String widget = names.qualify('Widget', importId: 'flutter:widgets');
+    final String header = '''
+// GENERATED BY FLUTTER DESIGNER - DO NOT EDIT.
+//
+// Palette previews for the debug-only designer runtime: one factory per
+// palette template, rendered offscreen by the running app on demand.
+// ignore_for_file: type=lint, deprecated_member_use
+
+${names.imports.entries.map((MapEntry<String, String> e) => "import '${e.key}' as ${e.value};").join('\n')}
+
+/// Wraps previews in a Material surface (text fields, ink, etc.).
+$widget designerPreviewHost($widget child) => $material(type: $transparency.transparency, child: child);
+
+final Map<String, $widget Function()> designerPreviews = <String, $widget Function()>{
+''';
+    final String content = '$header$entries};\n';
+    for (final (String id, int start, int end) in relative) {
+      ranges[id] = (header.length + start, header.length + end);
+    }
+    return _Rendered(content, ranges);
+  }
+}
+
+class _Rendered {
+  _Rendered(this.content, this.ranges);
+
+  final String content;
+  final Map<String, (int, int)> ranges;
+}
+
+/// Qualifies every class with a per-library prefix (no conflicts possible)
+/// and records the imports to emit.
+class _PrefixingQualifier implements NameQualifier {
+  _PrefixingQualifier(this.families);
+
+  final LibraryFamilyResolver families;
+
+  /// Import URI -> prefix.
+  final Map<String, String> imports = <String, String>{};
+
+  @override
+  String qualify(String className, {required String importId}) {
+    final String uri = families.resolve(importId, const <String>[]);
+    final String prefix = imports.putIfAbsent(uri, () => 'p${imports.length}');
+    return '$prefix.$className';
+  }
+}

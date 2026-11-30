@@ -151,6 +151,16 @@ conforme o arquivo/projeto (Flutter 3.47+ separou Material/Cupertino em pacotes)
 * **Stack**: soltar dentro de `Stack` envolve em `Positioned(left, top)` no ponto do clique; arrastar um
   filho de `Stack` atualiza `left/top` (uma transação `setProperties`) ou o envolve em `Positioned`.
   Fora de `Stack`, arrastar continua significando reordenar — Flutter não vira posicionamento absoluto.
+* **Preview da paleta**: o engine gera `.dart_tool/flutter_designer/palette_previews.dart` (uma *factory*
+  por template, imports com prefixo por biblioteca — sem conflitos), valida com o analyzer num caminho
+  virtual e descarta entradas que não compilariam; o entrypoint passa o mapa ao runtime, que monta o
+  widget num host fora da tela com `InheritedTheme.captureAll` + `Localizations.override` (tema e
+  localização do app) e captura via `RepaintBoundary.toImage`. O tooltip da paleta mostra a imagem
+  (`resolveTreeItem`, cache por sessão).
+* **Copiar/colar**: `copyWidget` devolve o texto do nó e os imports de que ele depende (elementos
+  resolvidos na AST → diretivas de import do arquivo, inclusive prefixadas); colar insere como irmão
+  quando a seleção está numa lista (senão no slot padrão) e adiciona os imports no destino.
+* **Extract Widget**: reutiliza o refactoring oficial do Analysis Server (code action do Dart-Code).
 * **Preview real**: o runtime pinta o widget selecionado (`OffsetLayer.toImage` do repaint boundary do
   app — o app tem seu próprio `RepaintBoundary`, então o overlay não aparece) e o painel mostra a imagem.
 
@@ -192,16 +202,17 @@ Planejado: carregar codecs/operações/editores de pacotes "designer aware" (ver
 ## 13. Limitações atuais
 
 Ver [known-issues.md](known-issues.md). Principais: mover entre arquivos diferentes não é suportado;
-preview de itens da paleta (widgets ainda não inseridos) não existe; extração de widget e copy/paste
-pendentes; modo "básico" (apps sem o runtime) não implementado.
+entradas da paleta sem tamanho visível (ex.: `Expanded(child: SizedBox())`) não têm preview; modo
+"básico" (apps sem o runtime) não implementado.
 
 ## 14. Roadmap
 
 * **Fase 2 (feito)**: valores compostos aninhados + `copyWith`, BorderRadius, BoxConstraints, Alignment 3×3,
   navegador de ícones com glifos, seletor/view de assets, criar/extrair/ir para handler, `Positioned` em
   Stack (drop e arraste), preview real do widget selecionado.
-* **Fase 2 (restante)**: preview de itens da paleta (Widget Previewer), extração de widget, copy/paste com
-  imports, AOT do engine no VSIX.
+* **Fase 2 (concluída)**: preview real dos itens da paleta, copiar/recortar/colar com imports, Extract
+  Widget (refactoring do Analysis Server), fonte de CupertinoIcons, engine AOT empacotado no VSIX
+  (`npm run package`).
 * **Fase 3**: temas (light/dark/M2/M3 sem alterar o app), viewport/MediaQuery, estados (WidgetState),
   preview isolado (Widget Previewer), design-time data, navegação, state management, multi-seleção,
   plugins com codecs/operações próprios, modo básico via Inspector para apps sem runtime.

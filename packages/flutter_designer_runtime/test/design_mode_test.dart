@@ -177,6 +177,17 @@ void main() {
     await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
     expect(h.events.ofKind(DesignerEvents.actionRequested).last['action'], 'undo');
 
+    for (final (LogicalKeyboardKey key, String action) in <(LogicalKeyboardKey, String)>[
+      (LogicalKeyboardKey.keyC, 'copy'),
+      (LogicalKeyboardKey.keyX, 'cut'),
+      (LogicalKeyboardKey.keyV, 'paste'),
+    ]) {
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await tester.sendKeyEvent(key);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      expect(h.events.ofKind(DesignerEvents.actionRequested).last['action'], action);
+    }
+
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pump();
     expect(h.controller.selected?.widget, isA<Padding>(), reason: 'Esc selects the parent');

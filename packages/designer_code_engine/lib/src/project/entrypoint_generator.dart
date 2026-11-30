@@ -39,9 +39,14 @@ class EntrypointGenerator {
 
 import 'package:flutter_designer_runtime/flutter_designer_runtime.dart';
 import '$appImport' as app;
+import 'palette_previews.dart' as previews;
 
 Future<void> main(List<String> args) async {
-  DesignerBinding.ensureInitialized(projectRoots: const <String>['$rootUri']);
+  DesignerBinding.ensureInitialized(
+    projectRoots: const <String>['$rootUri'],
+    previews: previews.designerPreviews,
+    previewHost: previews.designerPreviewHost,
+  );
   final Function entry = app.main;
   if (entry is Function(List<String>)) {
     await entry(args);
