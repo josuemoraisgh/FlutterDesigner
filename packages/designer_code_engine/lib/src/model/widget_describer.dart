@@ -4,6 +4,7 @@ import 'package:analyzer/dart/element/element.dart';
 import 'package:analyzer/dart/element/type.dart';
 
 import '../analysis/flutter_types.dart';
+import '../binding/bound_expressions.dart';
 import '../edits/text_edit.dart';
 import '../values/value_codec.dart';
 import '../edits/operations/convert_operation.dart';
@@ -128,7 +129,7 @@ class WidgetDescriber {
       'documentation': Docs.summary(Docs.parameterDoc(parameter)),
       'category': PropertyCategories.categorize(name, isEvent: false),
       'hasArgument': argument != null,
-      if (argument != null) 'value': codecs.decode(argument, type),
+      if (argument != null) 'value': _value(argument, type),
     };
     if (codec == null && depth < maxDepth) {
       final _Composite? composite = _composite(type, argument, unit);
@@ -144,6 +145,13 @@ class WidgetDescriber {
       }
     }
     return result;
+  }
+
+  /// Current value; expressions that read state are flagged as bindings.
+  Map<String, Object?> _value(Expression argument, DartType type) {
+    final Map<String, Object?> value = codecs.decode(argument, type);
+    if (value['kind'] == 'expression' && BoundExpressions.isBinding(argument)) return <String, Object?>{...value, 'binding': true};
+    return value;
   }
 
   /// Nested editing model for a composite value (or null when not composite).

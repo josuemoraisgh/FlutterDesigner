@@ -5,6 +5,7 @@
  * hot reload (DAP) → undo — on the example app.
  */
 import assert from 'node:assert/strict';
+import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
 import type { FlutterDesignerApi } from '../../src/extension';
@@ -52,7 +53,14 @@ export async function run(): Promise<void> {
   });
 
   const commands = await vscode.commands.getCommands(true);
-  for (const id of ['flutterDesigner.startDesignSession', 'flutterDesigner.toggleMode', 'flutterDesigner.undo', 'flutterDesigner.wrapWith']) {
+  for (const id of [
+    'flutterDesigner.startDesignSession',
+    'flutterDesigner.toggleMode',
+    'flutterDesigner.undo',
+    'flutterDesigner.wrapWith',
+    'flutterDesigner.configureAgents',
+    'flutterDesigner.copySelectionForAgent',
+  ]) {
     assert.ok(commands.includes(id), `${id} registered`);
   }
 
@@ -92,6 +100,19 @@ export async function run(): Promise<void> {
     await session.select({ id: padding.id });
     await selected;
     assert.equal(api.tree.getParent(padding)?.type, 'Scaffold', 'tree view parent mapping');
+
+    // AI agents: the live session (with the user's selection) is published for the MCP server.
+    const snapshotFile = path.join(app, '.dart_tool', 'flutter_designer', 'session.json');
+    await until('session published for agents', () => {
+      if (!fs.existsSync(snapshotFile)) return false;
+      const published = JSON.parse(fs.readFileSync(snapshotFile, 'utf8'));
+      return published.active === true && published.selection?.widget === 'Padding' && typeof published.vmServiceUri === 'string';
+    }, 15000);
+    await vscode.commands.executeCommand('flutterDesigner.copySelectionForAgent');
+    const copied = await vscode.env.clipboard.readText();
+    assert.match(copied, /`Padding` at lib\/screens\/cadastro_cliente\.dart:\d+:\d+/);
+    assert.match(copied, /```dart\nPadding\(/);
+    log('agent context: session.json published; selection copied for the AI chat');
 
     log('editing Padding.padding through the session (WorkspaceEdit + save + reload)…');
     const outcome = await session.setProperty('padding', { kind: 'edgeInsets', mode: 'all', left: 40, top: 40, right: 40, bottom: 40 });

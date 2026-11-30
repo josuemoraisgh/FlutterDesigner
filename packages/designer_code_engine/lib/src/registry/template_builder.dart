@@ -6,16 +6,48 @@ import '../values/codecs.dart';
 import '../values/value_codec.dart';
 import 'widget_definition.dart';
 
-/// Renders `@{ClassName}` / `@{ClassName|importId}` placeholders of a
-/// designer template into qualified Dart source for one target file.
+/// Renders designer templates into qualified Dart source for one target file:
+///  * `@{Name}` / `@{Name|importId}`: a class or top-level name, qualified
+///    (import added, prefixed on conflicts);
+///  * `@use{Name|importId}`: renders nothing, makes `Name` resolvable
+///    (extension methods such as provider's `context.watch`);
+///  * `@arg{name}`: a value supplied by the user (a Dart expression), only
+///    with [arguments].
 abstract final class TemplateRenderer {
   static final RegExp _placeholder = RegExp(r'@\{([A-Za-z_$][A-Za-z0-9_$]*)(?:\|([^}]+))?\}');
+  static final RegExp _use = RegExp(r'@use\{([A-Za-z_$][A-Za-z0-9_$]*)\|([^}]+)\}');
+  static final RegExp _argument = RegExp(r'@arg\{([A-Za-z_$][A-Za-z0-9_$]*)\}');
 
-  static String render(String template, NameQualifier names, {required String defaultImportId}) {
-    return template.replaceAllMapped(_placeholder, (Match m) {
+  static String render(
+    String template,
+    NameQualifier names, {
+    required String defaultImportId,
+    Map<String, String> arguments = const <String, String>{},
+  }) {
+    final String withoutUses = template.replaceAllMapped(_use, (Match m) {
+      names.require(m.group(1)!, importId: m.group(2)!);
+      return '';
+    });
+    final String qualified = withoutUses.replaceAllMapped(_placeholder, (Match m) {
       return names.qualify(m.group(1)!, importId: m.group(2) ?? defaultImportId);
     });
+    return qualified.replaceAllMapped(_argument, (Match m) {
+      final String? value = arguments[m.group(1)!];
+      if (value == null) throw ArgumentError('Missing value for "${m.group(1)}"');
+      return value;
+    });
   }
+
+  /// Human-readable form (no imports): `@{Name|…}` → `Name`, uses removed,
+  /// arguments shown as `‹name›`.
+  static String display(String template) => template
+      .replaceAll(_use, '')
+      .replaceAllMapped(_placeholder, (Match m) => m.group(1)!)
+      .replaceAllMapped(_argument, (Match m) => '‹${m.group(1)}›');
+
+  /// Names of the `@arg{}` values [template] needs, in order.
+  static List<String> argumentNames(String template) =>
+      <String>{for (final Match m in _argument.allMatches(template)) m.group(1)!}.toList();
 
   /// Class names referenced by [template].
   static List<String> referencedClasses(String template) =>

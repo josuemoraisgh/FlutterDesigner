@@ -2,6 +2,7 @@ import { execFile } from 'child_process';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as vscode from 'vscode';
+import { checkFlutterVersion, readFlutterVersion } from '../core/compat/flutterVersion';
 import { Logger, describeError } from '../core/logger';
 import { findProjectRoot, resolveToolchain } from './environment';
 import { SessionManager } from './sessionManager';
@@ -64,6 +65,10 @@ export class DesignLauncher {
    */
   async startDesignSession(): Promise<void> {
     const root = this.projectRoot();
+    const toolchain = resolveToolchain();
+    const check = checkFlutterVersion(toolchain.flutterRoot ? readFlutterVersion(toolchain.flutterRoot) : undefined);
+    if (check.status === 'unsupported') throw new Error(check.message);
+    if (check.status === 'unknown') this.logger.warn(check.message);
     const engine = await this.sessions.engineFor(root);
     const info = await engine.projectInfo();
     if (!info.hasDesignerRuntime) {

@@ -117,6 +117,35 @@ export interface WidgetDefinitionInfo {
   hasPreview?: boolean;
 }
 
+/** A value a property can be bound to (§20), as listed by the engine. */
+export interface BindingCandidate {
+  /** Sent back to `bindProperty`. */
+  id: string;
+  /** Dart written into the property. */
+  expression: string;
+  /** What the value is (`context.watch<Cart>().total`). */
+  label: string;
+  group: string;
+  type: string;
+  /** The UI rebuilds when the value changes. */
+  reactive: boolean;
+  /** `toString` / `default` / `toDouble` adaptation, if any. */
+  conversion?: string;
+  note?: string;
+  /** e.g. `ValueListenableBuilder(cliques)` when binding wraps the widget. */
+  wrapsWith?: string;
+}
+
+/** A state-management action for an event (setState, provider, bloc…). */
+export interface StateActionInfo {
+  id: string;
+  label: string;
+  group: string;
+  /** Generated Dart (arguments shown as ‹name›). */
+  code: string;
+  arguments: { name: string; type: string }[];
+}
+
 export interface Palette {
   widgets: WidgetDefinitionInfo[];
   packages: { name: string; version?: string; discovered: boolean; resolved: boolean }[];
@@ -135,6 +164,8 @@ export interface CodeEngine {
   copyWidget(file: string, content: string | undefined, target: SourceTarget): Promise<CopiedWidget>;
   generatePreviews(): Promise<{ path: string; count: number; ids: string[]; dropped: string[] }>;
   routes(): Promise<{ routes: { kind: 'named' | 'goRouter'; path: string; name?: string; file: string; line: number }[]; usesGoRouter: boolean }>;
+  bindings(file: string, content: string | undefined, target: SourceTarget, name: string, path: string[]): Promise<{ type: string; candidates: BindingCandidate[] }>;
+  eventActions(file: string, content: string | undefined, target: SourceTarget): Promise<{ adapters: string[]; actions: StateActionInfo[] }>;
   projectInfo(): Promise<Record<string, any>>;
   generateEntrypoint(target?: string): Promise<{ path: string; relativePath: string; runtimeDependencyPresent: boolean }>;
   filesChanged(files: string[]): Promise<void>;
@@ -147,12 +178,10 @@ export interface EngineLaunch {
   cwd?: string;
 }
 
-/**
- * Resolves the engine launch command: an explicit executable or package
- * folder, the AOT binary bundled in the extension, or the monorepo sources.
- */
-export function resolveEngineLaunch(opts: { configured?: string; extensionPath: string; dartExecutable: string; dartSdk?: string }): EngineLaunch {
-  const sdkArgs = opts.dartSdk ? ['--sdk', opts.dartSdk] : [];
+type EngineLocation = { kind: 'package'; dir: string } | { kind: 'exe'; path: string };
+
+/** Finds the engine: an explicit executable or package folder, the monorepo sources, or the AOT binary bundled in the extension. */
+function locateEngine(opts: { configured?: string; extensionPath: string }): EngineLocation {
   const exeName = process.platform === 'win32' ? 'designer_code_engine.exe' : 'designer_code_engine';
   // Development (monorepo sources) wins over the bundled AOT binary, which
   // may be stale; an installed VSIX has no monorepo next to it.
@@ -164,12 +193,43 @@ export function resolveEngineLaunch(opts: { configured?: string; extensionPath: 
   for (const candidate of candidates) {
     if (!fs.existsSync(candidate)) continue;
     if (fs.statSync(candidate).isDirectory()) {
-      if (!fs.existsSync(path.join(candidate, 'pubspec.yaml'))) continue;
-      return { command: opts.dartExecutable, args: ['run', 'designer_code_engine', ...sdkArgs], cwd: candidate };
+      if (fs.existsSync(path.join(candidate, 'pubspec.yaml'))) return { kind: 'package', dir: path.resolve(candidate) };
+      continue;
     }
-    return { command: candidate, args: sdkArgs };
+    return { kind: 'exe', path: path.resolve(candidate) };
   }
   throw new Error('Flutter Designer code engine not found. Set "flutterDesigner.engine.path".');
+}
+
+/** How the extension launches the engine daemon (JSON-RPC over stdio). */
+export function resolveEngineLaunch(opts: { configured?: string; extensionPath: string; dartExecutable: string; dartSdk?: string }): EngineLaunch {
+  const sdkArgs = opts.dartSdk ? ['--sdk', opts.dartSdk] : [];
+  const engine = locateEngine(opts);
+  return engine.kind === 'package'
+    ? { command: opts.dartExecutable, args: ['run', 'designer_code_engine', ...sdkArgs], cwd: engine.dir }
+    : { command: engine.path, args: sdkArgs };
+}
+
+/**
+ * The engine's MCP server for AI agents, as a self-contained command (no
+ * working directory needed), suitable for `.mcp.json` and VS Code's MCP
+ * registry.
+ */
+export function resolveAgentServerLaunch(
+  opts: { configured?: string; extensionPath: string; dartExecutable: string; dartSdk?: string },
+  projectRoot: string,
+): { command: string; args: string[] } {
+  const tail = ['mcp', '--project', projectRoot, ...(opts.dartSdk ? ['--sdk', opts.dartSdk] : [])];
+  const engine = locateEngine(opts);
+  if (engine.kind === 'exe') return { command: engine.path, args: tail };
+  return {
+    command: opts.dartExecutable,
+    args: [
+      `--packages=${path.join(engine.dir, '.dart_tool', 'package_config.json')}`,
+      path.join(engine.dir, 'bin', 'designer_code_engine.dart'),
+      ...tail,
+    ],
+  };
 }
 
 /** Engine running as a child process speaking JSON-RPC on stdio. */
@@ -245,6 +305,14 @@ export class CodeEngineProcess implements CodeEngine {
 
   routes(): Promise<{ routes: { kind: 'named' | 'goRouter'; path: string; name?: string; file: string; line: number }[]; usesGoRouter: boolean }> {
     return this.rpc.request('routes');
+  }
+
+  bindings(file: string, content: string | undefined, target: SourceTarget, name: string, path: string[]): Promise<{ type: string; candidates: BindingCandidate[] }> {
+    return this.rpc.request('bindings', { file, content, target, name, path });
+  }
+
+  eventActions(file: string, content: string | undefined, target: SourceTarget): Promise<{ adapters: string[]; actions: StateActionInfo[] }> {
+    return this.rpc.request('eventActions', { file, content, target });
   }
 
   projectInfo(): Promise<Record<string, any>> {

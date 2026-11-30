@@ -39,8 +39,30 @@ Validado ponta a ponta contra um app Windows real (Flutter 3.50.1 / Dart 3.14):
 | **Fase 3**: converter `Row → Column` no app real (botões passam a empilhar); estático ↔ animado | E2E + engine |
 | **Fase 3**: rotas descobertas (`routes:`/`GoRoute`) → `pushNamed`; design-time data para previews | engine |
 | **Modo básico**: F5 comum (sem o runtime) → seleção pelo Inspector, editar → hot reload → UI, undo, preview | E2E básico + VS Code ("Plain F5") |
+| **Data binding** (🔗): `Text('$salvos')` ligado ao `State`; ação `setState(() => salvos++)` gerada → o app real atualiza | E2E + engine |
+| **Agentes de IA (MCP)**: o agente lê a seleção do usuário, captura a tela, edita com validação (o app recarrega) e aponta widgets que o designer seleciona | E2E (cliente MCP real) + engine + VS Code |
+| **State management** sem anotações: provider (`context.watch/read`), flutter_bloc (`state`, `add(Evento())`), Riverpod (`ref.watch`, `notifier`), ValueNotifier (`ValueListenableBuilder`) | engine |
 
 Veja [docs/architecture.md](docs/architecture.md), [docs/protocol.md](docs/protocol.md), os [ADRs](docs/adr/) e [limitações conhecidas](docs/known-issues.md).
+
+## Requisitos
+
+* **Flutter 3.50 ou mais novo** (Dart 3.14). É a versão testada. Versões anteriores são recusadas pelo
+  modo completo e só recebem aviso no modo básico.
+* VS Code com a extensão Dart/Flutter (Dart-Code).
+* Nenhuma marcação no código: qualquer projeto Flutter funciona. `@Preview` e `flutter_designer.yaml`
+  são opcionais (previews e dados de exemplo).
+
+## Agentes de IA
+
+O agente produz e o usuário refina. O motor expõe um servidor **MCP**
+(`dart run designer_code_engine mcp`). O VS Code 1.101+ o registra sozinho; para Claude Code e Cursor,
+use **Flutter Designer: Configure AI Agents (MCP)**.
+
+Os agentes usam as mesmas operações validadas do editor visual: `outline`, `describe_widget`,
+`bindings`, `edit`… Eles também enxergam o que o usuário selecionou no app (`selection`), capturam a
+tela (`screenshot`) e apontam widgets (`select_widget`). Para qualquer chat, há **Copy Selection for AI
+Chat**. Guia: [docs/agents.md](docs/agents.md).
 
 ## Estrutura
 

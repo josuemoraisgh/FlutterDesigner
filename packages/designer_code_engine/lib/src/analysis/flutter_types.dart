@@ -6,12 +6,27 @@ import 'package:analyzer/dart/element/type.dart';
 /// declaring library (not by import path) is stable across the Material /
 /// Cupertino package split (`material_ui`, `cupertino_ui`).
 class ClassRef {
-  const ClassRef(this.library, this.name);
+  const ClassRef(this.library, this.name) : alsoIn = const <String>[];
+
+  /// A class declared anywhere in [package] (for packages whose internal
+  /// library layout changes between versions, e.g. riverpod, bloc).
+  const ClassRef.inPackage(String package, this.name) : library = 'package:$package/', alsoIn = const <String>[];
+
+  /// A class that moved between libraries across SDK versions (Flutter 3.50
+  /// moved `ChangeNotifier` & co. to `package:listen`). A location ending in
+  /// `/` matches a whole package.
+  const ClassRef.movable(this.library, this.name, {required this.alsoIn});
 
   final String library;
   final String name;
+  final List<String> alsoIn;
 
-  bool matches(InterfaceElement element) => element.name == name && element.library.uri.toString() == library;
+  bool matches(InterfaceElement element) {
+    if (element.name != name) return false;
+    final String uri = element.library.uri.toString();
+    bool at(String location) => location.endsWith('/') ? uri.startsWith(location) : uri == location;
+    return at(library) || alsoIn.any(at);
+  }
 }
 
 /// Semantic predicates over Flutter framework types.
@@ -42,6 +57,24 @@ abstract final class FlutterTypes {
   static const ClassRef duration = ClassRef('dart:core', 'Duration');
   static const ClassRef boxConstraints = ClassRef('package:flutter/src/rendering/box.dart', 'BoxConstraints');
   static const ClassRef key = ClassRef('package:flutter/src/foundation/key.dart', 'Key');
+  static const ClassRef buildContext = ClassRef('package:flutter/src/widgets/framework.dart', 'BuildContext');
+  static const ClassRef state = ClassRef('package:flutter/src/widgets/framework.dart', 'State');
+  static const String _changeNotifierLibrary = 'package:flutter/src/foundation/change_notifier.dart';
+  static const List<String> _listenPackage = <String>['package:listen/'];
+  static const ClassRef changeNotifier = ClassRef.movable(_changeNotifierLibrary, 'ChangeNotifier', alsoIn: _listenPackage);
+  static const ClassRef valueListenable = ClassRef.movable(_changeNotifierLibrary, 'ValueListenable', alsoIn: _listenPackage);
+  static const ClassRef valueNotifier = ClassRef.movable(_changeNotifierLibrary, 'ValueNotifier', alsoIn: _listenPackage);
+
+  /// The supertype of [type] that is [ref] (with its type arguments), or
+  /// null. `asSupertype(CounterCubit, BlocBase)` → `BlocBase<int>`.
+  static InterfaceType? asSupertype(DartType? type, ClassRef ref) {
+    if (type is! InterfaceType) return null;
+    if (ref.matches(type.element)) return type;
+    for (final InterfaceType t in type.allSupertypes) {
+      if (ref.matches(t.element)) return t;
+    }
+    return null;
+  }
 
   /// True when [type] is [ref] or a subtype of it.
   static bool isSubtypeOf(DartType? type, ClassRef ref) {

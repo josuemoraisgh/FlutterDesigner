@@ -4,6 +4,7 @@ import * as os from 'os';
 import * as path from 'path';
 import * as vscode from 'vscode';
 import { Logger, describeError } from '../../core/logger';
+import { StateActionInfo } from '../../core/engine/codeEngine';
 import { DesignSession, SelectionState } from '../../core/session/designSession';
 import { resolveToolchain } from '../environment';
 
@@ -20,6 +21,7 @@ type FromWebview =
   | { type: 'requestIcons'; className: 'Icons' | 'CupertinoIcons' }
   | { type: 'requestAssets' }
   | { type: 'eventAction'; event: string }
+  | { type: 'bind'; name: string; path?: string[] }
   | { type: 'convert' }
   | { type: 'command'; command: string };
 
@@ -197,6 +199,9 @@ export class PropertiesViewProvider implements vscode.WebviewViewProvider {
         case 'eventAction':
           await this.pickEventAction(session, message.event);
           break;
+        case 'bind':
+          await this.pickBinding(session, message.name, message.path ?? []);
+          break;
         case 'requestAssets': {
           const info = await session.engine.projectInfo();
           const root: string = info.root;
@@ -218,20 +223,89 @@ export class PropertiesViewProvider implements vscode.WebviewViewProvider {
     }
   }
 
+  /**
+   * Data binding (§20): values in scope of the property's type — locals,
+   * State fields, widget fields, provider / bloc / Riverpod state — or a
+   * free Dart expression. Listed by the engine, validated on apply.
+   */
+  private async pickBinding(session: DesignSession, name: string, path: string[]): Promise<void> {
+    const property = [...path, name].join('.');
+    const { type, candidates } = await session.bindingCandidates(name, path);
+    type Item = vscode.QuickPickItem & { candidate?: string; expression?: boolean };
+    const items: Item[] = [];
+    let group: string | undefined;
+    for (const c of candidates) {
+      if (c.group !== group) {
+        group = c.group;
+        items.push({ label: group, kind: vscode.QuickPickItemKind.Separator });
+      }
+      const details = [
+        c.wrapsWith ? `wraps the widget in ${c.wrapsWith}` : undefined,
+        c.reactive ? undefined : 'does not rebuild when it changes',
+        c.note && !c.wrapsWith ? c.note : undefined,
+      ].filter(Boolean);
+      items.push({
+        label: `${c.reactive ? '$(sync)' : '$(circle-slash)'} ${c.label}`,
+        description: c.expression !== c.label ? c.expression : c.type,
+        detail: details.length ? details.join(' · ') : undefined,
+        candidate: c.id,
+      });
+    }
+    items.push({ label: 'Other', kind: vscode.QuickPickItemKind.Separator });
+    items.push({ label: '$(code) Dart expression…', description: `any expression of type ${type}`, expression: true });
+    const picked = await vscode.window.showQuickPick(items, {
+      title: `Bind ${property} (${type})`,
+      placeHolder: candidates.length ? 'Values in scope at this widget' : 'No value of this type in scope — type an expression',
+      matchOnDescription: true,
+    });
+    if (!picked) return;
+    if (picked.expression) {
+      const source = await vscode.window.showInputBox({ prompt: `Dart expression for ${property} (${type})` });
+      if (source) await session.setProperty(name, { kind: 'expression', source }, { path });
+      return;
+    }
+    if (picked.candidate) await session.bindProperty(name, picked.candidate, path);
+  }
+
   /** "Select Action" for an event: generates plain Flutter code (§31/§33). */
   private async pickEventAction(session: DesignSession, event: string): Promise<void> {
-    const choice = await vscode.window.showQuickPick(
-      [
-        { label: '$(arrow-right) Navigate to widget…', id: 'navigate', description: 'Navigator.push(MaterialPageRoute(…))' },
-        { label: '$(link) Navigate to route…', id: 'route', description: "pushNamed('/x') or go_router context.go('/x')" },
-        { label: '$(comment) Show SnackBar', id: 'snackbar', description: 'ScaffoldMessenger.showSnackBar' },
-        { label: '$(window) Show dialog', id: 'dialog', description: 'showDialog(AlertDialog)' },
-        { label: '$(arrow-left) Go back', id: 'pop', description: 'Navigator.pop()' },
-        { label: '$(symbol-method) Create handler method', id: 'method', description: 'void _onX() {}' },
-      ],
-      { title: `${event}: choose an action` },
-    );
+    type Item = vscode.QuickPickItem & { id?: string; state?: StateActionInfo };
+    const stateActions = await session.stateActions().catch((error) => {
+      this.logger.warn(`State actions unavailable: ${describeError(error)}`);
+      return [] as StateActionInfo[];
+    });
+    const items: Item[] = [
+      { label: 'Navigation & UI', kind: vscode.QuickPickItemKind.Separator },
+      { label: '$(arrow-right) Navigate to widget…', id: 'navigate', description: 'Navigator.push(MaterialPageRoute(…))' },
+      { label: '$(link) Navigate to route…', id: 'route', description: "pushNamed('/x') or go_router context.go('/x')" },
+      { label: '$(comment) Show SnackBar', id: 'snackbar', description: 'ScaffoldMessenger.showSnackBar' },
+      { label: '$(window) Show dialog', id: 'dialog', description: 'showDialog(AlertDialog)' },
+      { label: '$(arrow-left) Go back', id: 'pop', description: 'Navigator.pop()' },
+      { label: '$(symbol-method) Create handler method', id: 'method', description: 'void _onX() {}' },
+    ];
+    let group: string | undefined;
+    for (const action of stateActions) {
+      if (action.group !== group) {
+        group = action.group;
+        items.push({ label: group, kind: vscode.QuickPickItemKind.Separator });
+      }
+      items.push({ label: `$(symbol-event) ${action.label}`, description: action.code, state: action });
+    }
+    const choice = await vscode.window.showQuickPick(items, { title: `${event}: choose an action`, matchOnDescription: true });
     if (!choice) return;
+    if (choice.state) {
+      const args: Record<string, string> = {};
+      for (const argument of choice.state.arguments) {
+        const value = await vscode.window.showInputBox({
+          prompt: `${choice.state.label}: ${argument.name} (${argument.type})`,
+          placeHolder: 'Dart expression',
+        });
+        if (value === undefined) return;
+        args[argument.name] = value;
+      }
+      await session.setEventAction(event, { kind: 'state', id: choice.state.id, arguments: args, label: choice.state.label });
+      return;
+    }
     if (choice.id === 'method') {
       await session.createEventHandler(event);
       return;
@@ -254,7 +328,7 @@ export class PropertiesViewProvider implements vscode.WebviewViewProvider {
       await session.setEventAction(event, goRouter ? { kind: 'goRoute', route: path } : { kind: 'navigateNamed', route: path });
       return;
     }
-    const action: Record<string, unknown> = { kind: choice.id };
+    const action: Record<string, unknown> = { kind: choice.id! };
     if (choice.id === 'navigate') {
       const { widgets } = await session.engine.palette();
       const screens = widgets.filter((w) => w.group === 'Project' && w.requiredInputs.length === 0);

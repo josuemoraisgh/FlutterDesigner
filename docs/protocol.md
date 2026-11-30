@@ -101,6 +101,8 @@ processadas em ordem. Erros: `error.data = {code, message, data?}`.
 | `copyWidget` | `file, content?, target` | `{source, imports: [{uri, prefix?}], className}` |
 | `generatePreviews` | — | `{path, count, ids, dropped, problems}` (gera e valida `palette_previews.dart`) |
 | `routes` | — | `{routes: [{kind: named\|goRouter, path, name?, file, line}], usesGoRouter}` |
+| `bindings` | `file, content?, target, name, path?` | `{type, candidates: [{id, expression, label, group, type, reactive, conversion?, note?, wrapsWith?}]}` |
+| `eventActions` | `file, content?, target` | `{adapters, actions: [{id, label, group, code, arguments: [{name, type}]}]}` |
 | `projectInfo` | — | pubspec, assets, fontes, dependências |
 | `generateEntrypoint` | `target?` | `{path, relativePath, runtimeDependencyPresent}` |
 | `filesChanged` | `files[]` | — |
@@ -116,7 +118,8 @@ processadas em ordem. Erros: `error.data = {code, message, data?}`.
 | `setProperties` | `target, values: [{name, path?, value}], overwriteExpression?` (uma transação) |
 | `removeProperty` | `target, name, path?` |
 | `setPropertyMany` | `targets: [{line,column}], name, path?, value` (multi-seleção, uma transação) |
-| `setEventAction` | `target, name, action: {kind: navigate\|navigateNamed\|goRoute\|snackbar\|dialog\|pop, widget?, route?, message?, title?}, strategy?` |
+| `setEventAction` | `target, name, action: {kind: navigate\|navigateNamed\|goRoute\|snackbar\|dialog\|pop\|state, widget?, route?, message?, title?, id?, arguments?}, strategy?` (`state`: `id` de `eventActions`, `arguments` como expressões Dart) |
+| `bindProperty` | `target, name, path?, candidate` (`id` de `bindings`; ValueNotifier envolve com `ValueListenableBuilder`) |
 | `convertWidget` | `target, to` (`describeWidget.node.conversions` lista os destinos) |
 | `createEventHandler` | `target, name, methodName?` (cria método tipado ou extrai a closure existente) |
 | `insertWidget` | `parent, slot?, before?, after?, index?, widget:{definitionId}\|{source}, arguments?, strategy?, positioned?:{left,top}, imports?:[{uri,prefix?}]` |
@@ -141,3 +144,39 @@ cria `TextStyle(...)` se ausente (com `const` quando possível) e, se o valor fo
 `noChange`, `needsDecision` (`options` → repetir com `strategy`), `refused` (`code`, ex.: `requiresInput`,
 `expressionWouldBeOverwritten`, `requiredSlot`, `insideControlFlow`, `cannotDeleteRoot`), `rejected`
 (`diagnostics` do analyzer — a edição não compilaria).
+
+## 3. Agentes de IA ↔ code engine (MCP)
+
+`designer_code_engine mcp [--project <raiz>] [--sdk <dart-sdk>]`: Model Context Protocol sobre stdio,
+uma mensagem JSON-RPC 2.0 por linha (versões `2025-06-18`, `2025-03-26`, `2024-11-05`; o servidor
+devolve a do cliente quando a suporta). Logs vão para o stderr. Capacidades: `tools`. Os resultados
+trazem o JSON como texto e em `structuredContent`; o `screenshot` traz uma imagem PNG. Falhas do
+domínio voltam como `isError: true`, com o código (`outsideProject`, `noLiveSession`, `unknownBinding`…).
+
+| Ferramenta | Argumentos |
+|---|---|
+| `project`, `selection`, `hot_reload` | — |
+| `outline` | `file` |
+| `describe_widget` | `file, line, column, detail?: set\|all` |
+| `palette` | `query?, group?` |
+| `bindings` | `file, line, column, property, path?` |
+| `event_actions` | `file, line, column` |
+| `edit` | `file, operation, params, dryRun?, reload?` (operações da seção 2) |
+| `select_widget` | `file, line, column` |
+| `screenshot` | `file?, line?, column?, maxSize?` |
+| `attach` | `vmServiceUri` |
+
+### `.dart_tool/flutter_designer/session.json` (schema 1)
+
+Publicado pela extensão durante uma sessão (`flutterDesigner.agents.shareSession`):
+
+```json
+{
+  "schema": 1, "active": true, "updatedAt": "…", "projectRoot": "…",
+  "vmServiceUri": "ws://127.0.0.1:…/ws", "runtime": "designer|inspector", "mode": "design|run",
+  "selection": {"file": "…/lib/x.dart", "line": 48, "column": 17, "widget": "ElevatedButton", "additional": []},
+  "dirtyFiles": ["…"]
+}
+```
+
+Ao terminar a sessão, `active: false`, sem URI nem arquivos sujos.

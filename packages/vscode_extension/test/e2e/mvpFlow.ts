@@ -12,7 +12,8 @@ import assert from 'node:assert/strict';
 import { ChildProcess, spawn } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { CodeEngineProcess, resolveEngineLaunch } from '../../src/core/engine/codeEngine';
+import { FileSnapshotSink, SessionBridge } from '../../src/core/agents/sessionBridge';
+import { CodeEngineProcess, resolveAgentServerLaunch, resolveEngineLaunch } from '../../src/core/engine/codeEngine';
 import { waitForEvent } from '../../src/core/events';
 import { EditHistory } from '../../src/core/history/editHistory';
 import { ConsoleLogger } from '../../src/core/logger';
@@ -22,6 +23,7 @@ import { RuntimeClient } from '../../src/core/runtime/runtimeClient';
 import { DesignSession } from '../../src/core/session/designSession';
 import { FileDocumentStore, ScriptedInteraction } from '../../src/core/session/ports';
 import { VmServiceClient } from '../../src/core/vmService/vmServiceClient';
+import { McpClient } from '../support/mcpClient';
 
 const repo = path.resolve(__dirname, '..', '..', '..', '..', '..');
 const app = path.join(repo, 'examples', 'cadastro_app');
@@ -366,6 +368,98 @@ async function main(): Promise<void> {
     await session.refreshTree();
     assert.ok(findNode('Text', '"Clientes salvos: 1"'), 'onPressed → salvarCliente() ran in RUN mode');
     console.log('  "Clientes salvos: 1" ✔');
+
+    step('Phase 3: data binding + setState action, generated code runs in the app');
+    const salvarText = findNode('Text', '"Salvar"')!;
+    await session.select({ id: salvarText.id });
+    await waitForEvent(session.onDidChangeSelection, (s) => s?.node.id === salvarText.id && !!s.description, 15000, 'text selection');
+    const { candidates } = await session.bindingCandidates('data');
+    const salvosCandidate = candidates.find((c) => c.expression === "'$salvos'");
+    assert.ok(salvosCandidate, `salvos offered: ${candidates.map((c) => c.expression).join(', ')}`);
+    assert.equal(salvosCandidate!.group, 'State');
+    assert.equal((await session.bindProperty('data', salvosCandidate!.id)).status, 'applied');
+    assert.ok(fs.readFileSync(screen, 'utf8').includes("child: Text('$salvos'),"), 'bound (const removed)');
+    await session.refreshTree();
+    assert.ok(findNode('Text', '"1"'), 'the button label shows the state value');
+    await session.select({ id: findNode('TextButton')!.id });
+    await waitForEvent(session.onDidChangeSelection, (s) => s?.node.type === 'TextButton' && !!s.description, 15000, 'button');
+    const increment = (await session.stateActions()).find((a) => a.id === 'setState:inc:salvos');
+    assert.ok(increment, 'setState action offered');
+    assert.equal((await session.setEventAction('onPressed', { kind: 'state', id: increment!.id })).status, 'applied');
+    assert.ok(fs.readFileSync(screen, 'utf8').includes('onPressed: () => setState(() => salvos++),'));
+    await session.refreshTree();
+    const limparRect = (await details(findNode('TextButton')!)).rect!;
+    await runtime.simulatePointer('tap', limparRect[0] + limparRect[2] / 2, limparRect[1] + limparRect[3] / 2);
+    await new Promise((r) => setTimeout(r, 500));
+    await session.refreshTree();
+    assert.ok(findNode('Text', '"2"') && findNode('Text', '"Clientes salvos: 2"'), 'generated setState ran; bound label rebuilt');
+    console.log('  Text(\'$salvos\') + onPressed: () => setState(() => salvos++) → label "2" ✔');
+    assert.equal(await session.undo(), true);
+    assert.equal(await session.undo(), true);
+    assert.equal(fs.readFileSync(screen, 'utf8'), original);
+    await session.refreshTree();
+
+    step('AI agent (MCP): sees the user selection, screenshots, edits live, points at a widget');
+    const bridge = new SessionBridge(session, new FileSnapshotSink(app), { projectRoot: app, vmServiceUri: started.wsUri, runtime: 'designer' });
+    await session.select({ id: findNode('ElevatedButton')!.id });
+    await waitForEvent(session.onDidChangeSelection, (s) => s?.node.type === 'ElevatedButton' && !!s.description, 15000, 'user selection');
+    bridge.schedule(0);
+    await new Promise((r) => setTimeout(r, 200));
+    const mcpLaunch = resolveAgentServerLaunch(
+      {
+        configured: path.join(repo, 'packages', 'designer_code_engine'),
+        extensionPath: path.join(repo, 'packages', 'vscode_extension'),
+        dartExecutable: 'dart',
+      },
+      app,
+    );
+    const agent = await McpClient.start(mcpLaunch.command, mcpLaunch.args);
+    try {
+      const seen = await agent.call('selection');
+      assert.equal(seen.isError, false, JSON.stringify(seen.content));
+      assert.equal(seen.structuredContent.selection.widget, 'ElevatedButton');
+      assert.equal(seen.structuredContent.selection.file, 'lib/screens/cadastro_cliente.dart');
+      console.log(`  agent sees the user's selection: ${seen.structuredContent.widget.node.className} at line ${seen.structuredContent.selection.line}`);
+
+      const shot = await agent.call('screenshot', { maxSize: 400 });
+      const image = shot.content.find((c: any) => c.type === 'image');
+      assert.ok(image && Buffer.from(image.data, 'base64').subarray(1, 4).toString() === 'PNG', 'screenshot of the running app');
+      console.log(`  screenshot: ${shot.content[0].text}`);
+
+      const limparAt = original.split('\n').findIndex((l) => l.includes("const Text('Limpar')")) + 1;
+      const limparColumn = original.split('\n')[limparAt - 1].indexOf('Text(') + 1;
+      const edited = await agent.call('edit', {
+        file: 'lib/screens/cadastro_cliente.dart',
+        operation: 'setProperty',
+        params: { target: { line: limparAt, column: limparColumn }, name: 'data', value: { kind: 'literal', value: 'Apagar' } },
+      });
+      assert.equal(edited.isError, false, JSON.stringify(edited.content));
+      assert.equal(edited.structuredContent.reloaded, true, 'the agent edit hot-reloaded the app');
+      assert.ok(fs.readFileSync(screen, 'utf8').includes("child: const Text('Apagar')"));
+      await new Promise((r) => setTimeout(r, 500));
+      await session.refreshTree();
+      assert.ok(findNode('Text', '"Apagar"'), 'the running app shows the agent edit');
+      console.log(`  agent edit → ${edited.structuredContent.label}; app shows "Apagar" ✔`);
+
+      const fieldAt = original.split('\n').findIndex((l) => l.includes('TextField(')) + 1;
+      const pointed = waitForEvent(session.onDidChangeSelection, (s) => s?.node.type === 'TextField', 15000, 'agent selection');
+      const select = await agent.call('select_widget', {
+        file: 'lib/screens/cadastro_cliente.dart',
+        line: fieldAt,
+        column: original.split('\n')[fieldAt - 1].indexOf('TextField(') + 1,
+      });
+      assert.equal(select.isError, false, JSON.stringify(select.content));
+      await pointed;
+      console.log('  agent pointed at the TextField → the designer selection followed ✔');
+
+      fs.writeFileSync(screen, original);
+      assert.equal((await agent.call('hot_reload')).isError, false);
+    } finally {
+      agent.stop();
+      bridge.dispose();
+    }
+    const published = JSON.parse(fs.readFileSync(path.join(app, '.dart_tool', 'flutter_designer', 'session.json'), 'utf8'));
+    assert.equal(published.active, false, 'session marked inactive for agents');
 
     console.log('\n✅ MVP vertical flow passed end to end.');
     session.dispose();

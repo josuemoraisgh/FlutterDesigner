@@ -1,5 +1,5 @@
 import { fileURLToPath, pathToFileURL } from 'url';
-import { CodeEngine, CopiedWidget, EditResult, WidgetDescription } from '../engine/codeEngine';
+import { BindingCandidate, CodeEngine, CopiedWidget, EditResult, StateActionInfo, WidgetDescription } from '../engine/codeEngine';
 import { RpcError } from '../engine/framedJsonRpc';
 import { Disposable, Emitter } from '../events';
 import { AnchorRef, EditHistory } from '../history/editHistory';
@@ -97,6 +97,10 @@ export class DesignSession implements Disposable {
 
   get mode(): DesignerMode {
     return this._mode;
+  }
+
+  get projectRoot(): string {
+    return this.deps.projectRoot;
   }
 
   get selection(): SelectionState | undefined {
@@ -341,10 +345,28 @@ export class DesignSession implements Disposable {
     await this.deps.runtime.select(target, { additive: true });
   }
 
-  /** Common event actions (navigate/snackbar/dialog/pop) as plain Dart. */
+  /** Common event actions (navigate/snackbar/dialog/pop/state) as plain Dart. */
   setEventAction(event: string, action: Record<string, unknown>): Promise<EditOutcome> {
     const s = this.requireSelection();
     return this.applyEdit(s.path, 'setEventAction', { target: this.targetOf(s.node), name: event, action });
+  }
+
+  /** Values the selected widget's property can be bound to (§20). */
+  async bindingCandidates(name: string, path: string[] = []): Promise<{ type: string; candidates: BindingCandidate[] }> {
+    const s = this.requireSelection();
+    return this.deps.engine.bindings(s.path, await this.deps.documents.read(s.path), this.targetOf(s.node), name, path);
+  }
+
+  /** Binds a property to a candidate listed by [bindingCandidates]. */
+  bindProperty(name: string, candidate: string, path: string[] = []): Promise<EditOutcome> {
+    const s = this.requireSelection();
+    return this.applyEdit(s.path, 'bindProperty', { target: this.targetOf(s.node), name, path, candidate });
+  }
+
+  /** State-management actions (setState, ValueNotifier, provider, bloc, Riverpod) for the selected widget's events. */
+  async stateActions(): Promise<StateActionInfo[]> {
+    const s = this.requireSelection();
+    return (await this.deps.engine.eventActions(s.path, await this.deps.documents.read(s.path), this.targetOf(s.node))).actions;
   }
 
   private _viewport: ViewportConfig | null = null;

@@ -217,4 +217,11 @@ class _PrefixingQualifier implements NameQualifier {
     final String prefix = imports.putIfAbsent(uri, () => 'p${imports.length}');
     return '$prefix.$className';
   }
+
+  @override
+  void require(String name, {required String importId}) {
+    // Extensions stay applicable through prefixed imports.
+    final String uri = families.resolve(importId, const <String>[]);
+    imports.putIfAbsent(uri, () => 'p${imports.length}');
+  }
 }

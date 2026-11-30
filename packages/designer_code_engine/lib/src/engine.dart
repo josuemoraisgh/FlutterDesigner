@@ -8,10 +8,13 @@ import 'package:path/path.dart' as p;
 
 import 'analysis/analysis_workspace.dart';
 import 'analysis/flutter_types.dart';
+import 'binding/binding_model.dart';
+import 'binding/binding_service.dart';
 import 'edits/edit_operation.dart';
 import 'edits/edit_transaction.dart';
 import 'edits/formatting.dart';
 import 'edits/name_qualifier.dart';
+import 'edits/operations/binding_operations.dart';
 import 'edits/operations/event_operations.dart';
 import 'edits/operations/convert_operation.dart';
 import 'edits/operations/phase3_operations.dart';
@@ -73,6 +76,7 @@ class DesignerCodeEngine {
     CreateEventHandlerOperation(),
     SetPropertyManyOperation(),
     SetEventActionOperation(),
+    BindPropertyOperation(),
     ConvertWidgetOperation(),
     InsertWidgetOperation(),
     DeleteWidgetOperation(),
@@ -91,6 +95,7 @@ class DesignerCodeEngine {
   late WidgetRegistry registry;
   late EditTransactionRunner _edits;
   late WidgetDescriber _describer;
+  late BindingService _bindings;
 
   ProjectInfo get project => _project;
 
@@ -101,6 +106,7 @@ class DesignerCodeEngine {
       packages: PackageWidgetProvider(workspace: workspace, project: _project),
     );
     _describer = WidgetDescriber(codecs);
+    _bindings = BindingService.standard(_project);
     _edits = EditTransactionRunner(
       workspace: workspace,
       operations: _operations,
@@ -108,6 +114,7 @@ class DesignerCodeEngine {
       registry: registry,
       families: LibraryFamilyResolver(_project),
       formatting: FormattingPolicy(FormatterOptions.load(_project.root)),
+      bindings: _bindings,
     );
   }
 
@@ -123,28 +130,65 @@ class DesignerCodeEngine {
   Future<T> _withOptionalContent<T>(String path, String? content, Future<T> Function() action) =>
       content == null ? action() : workspace.withContent(path, content, action);
 
+  /// The widget at a creation location (`{line, column}`) or `{offset}`.
+  static WidgetNode _nodeAt(ResolvedUnitResult unit, Map<String, Object?> target) {
+    final NodeLocator locator = NodeLocator(unit.unit);
+    WidgetNode? node;
+    final Object? offset = target['offset'];
+    if (offset is int) {
+      node = locator.atCreationOffset(offset) ?? locator.enclosing(offset);
+    } else {
+      final Object? line = target['line'];
+      final Object? column = target['column'];
+      if (line is! int || column is! int) throw EngineException('invalidParams', 'target needs line/column or offset');
+      try {
+        node = locator.atCreationOffset(LineColumn.offsetOf(unit.lineInfo, line, column));
+      } on RangeError {
+        node = null;
+      }
+    }
+    if (node == null) throw EngineException('nodeNotFound', 'No widget constructor call at $target in ${unit.path}');
+    return node;
+  }
+
   /// Describes the widget at a creation location / offset.
   Future<Map<String, Object?>> describeWidget(String file, {String? content, required Map<String, Object?> target}) {
     final String path = _path(file);
     return _withOptionalContent(path, content, () async {
       final ResolvedUnitResult unit = await workspace.resolve(path);
-      final NodeLocator locator = NodeLocator(unit.unit);
-      WidgetNode? node;
-      final Object? offset = target['offset'];
-      if (offset is int) {
-        node = locator.atCreationOffset(offset) ?? locator.enclosing(offset);
-      } else {
-        final Object? line = target['line'];
-        final Object? column = target['column'];
-        if (line is! int || column is! int) throw EngineException('invalidParams', 'target needs line/column or offset');
-        try {
-          node = locator.atCreationOffset(LineColumn.offsetOf(unit.lineInfo, line, column));
-        } on RangeError {
-          node = null;
-        }
-      }
-      if (node == null) throw EngineException('nodeNotFound', 'No widget constructor call at $target in $path');
-      return <String, Object?>{'path': path, ..._describer.describe(node, unit)};
+      return <String, Object?>{'path': path, ..._describer.describe(_nodeAt(unit, target), unit)};
+    });
+  }
+
+  /// Values the property `path.name` of a widget can be bound to (§20).
+  Future<Map<String, Object?>> bindings(
+    String file, {
+    String? content,
+    required Map<String, Object?> target,
+    required String name,
+    List<String> path = const <String>[],
+  }) {
+    final String filePath = _path(file);
+    return _withOptionalContent(filePath, content, () async {
+      final ResolvedUnitResult unit = await workspace.resolve(filePath);
+      final (:type, :candidates) = await _bindings.candidates(_nodeAt(unit, target), unit, name: name, path: path);
+      return <String, Object?>{
+        'type': type.getDisplayString(),
+        'candidates': <Map<String, Object?>>[for (final BindingCandidate c in candidates) c.toJson()],
+      };
+    });
+  }
+
+  /// State-management actions available to a widget's events (§31/§32).
+  Future<Map<String, Object?>> eventActions(String file, {String? content, required Map<String, Object?> target}) {
+    final String path = _path(file);
+    return _withOptionalContent(path, content, () async {
+      final ResolvedUnitResult unit = await workspace.resolve(path);
+      final List<StateAction> actions = await _bindings.actions(_nodeAt(unit, target), unit);
+      return <String, Object?>{
+        'adapters': <String>{for (final StateAction a in actions) a.group}.toList(),
+        'actions': <Map<String, Object?>>[for (final StateAction a in actions) a.toJson()],
+      };
     });
   }
 

@@ -12,6 +12,12 @@ abstract interface class NameQualifier {
   /// or a library family (`flutter:widgets`, `flutter:material`,
   /// `flutter:cupertino`) resolved per project (material_ui vs SDK).
   String qualify(String className, {required String importId});
+
+  /// Makes [name] resolvable without referencing it by name in the source:
+  /// extension members (`context.watch` needs `WatchContext`). Imports
+  /// [importId] only when nothing named [name] is already in scope (e.g. a
+  /// package re-exporting it, as flutter_bloc re-exports provider's).
+  void require(String name, {required String importId});
 }
 
 /// Result of encoding a property value as Dart source.

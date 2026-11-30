@@ -39,5 +39,18 @@ o harness E2E faz retry automático). Se persistir: `flutter clean`.
 * Conversões de widget mantêm todos os argumentos; se o destino não aceitar algum, a validação rejeita
   a edição (nada é aplicado).
 * Multi-seleção: só propriedades de primeiro nível comuns a todos; eventos/estrutura agem no primário.
-* Estados de widget, state management e animações explícitas (AnimationController/Tween): não
-  implementados (arquitetura preparada).
+* Estados de widget e animações explícitas (AnimationController/Tween): não implementados
+  (arquitetura preparada).
+* Data binding / state management:
+  * Provider só oferece `ChangeNotifier`s do projeto. Um `Provider<T>` de classe comum não é detectado.
+  * *Families* do Riverpod não são listadas.
+  * Ações de métodos pedem só os parâmetros obrigatórios.
+  * GetX e MobX ainda não têm adaptador.
+  * Os bindings são procurados até 2 níveis de membros, em tipos do projeto.
+* Agentes (MCP):
+  * A primeira chamada leva ~20 s (aquecimento do analyzer do segundo processo).
+  * `select_widget` e `screenshot` exigem a sessão completa (não o modo básico).
+  * As edições do agente não entram no undo do designer, só no do editor e no git.
+  * `.mcp.json` e `.cursor/mcp.json` gerados têm caminhos absolutos desta máquina.
+* Versões: o mínimo suportado é **Flutter 3.50**. Abaixo disso, "Start Design Session" recusa (o
+  runtime exige `flutter >=3.50.0`), e o modo básico conecta com um aviso, sem garantia.

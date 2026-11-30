@@ -2,6 +2,7 @@ import 'package:analyzer/dart/analysis/results.dart';
 import 'package:analyzer/diagnostic/diagnostic.dart';
 
 import '../analysis/analysis_workspace.dart';
+import '../binding/binding_service.dart';
 import '../engine_exception.dart';
 import '../registry/widget_registry.dart';
 import '../values/value_codec.dart';
@@ -29,6 +30,7 @@ class EditTransactionRunner {
     required this.registry,
     required this.families,
     required this.formatting,
+    required this.bindings,
   }) : _operations = <String, EditOperation>{for (final EditOperation o in operations) o.name: o},
        _validator = EditValidator(workspace);
 
@@ -38,6 +40,7 @@ class EditTransactionRunner {
   final WidgetRegistry registry;
   final LibraryFamilyResolver families;
   final FormattingPolicy formatting;
+  final BindingService bindings;
   final EditValidator _validator;
 
   Iterable<String> get operationNames => _operations.keys;
@@ -54,7 +57,7 @@ class EditTransactionRunner {
 
     return workspace.withContent(path, original, () async {
       final ResolvedUnitResult unit = await workspace.resolve(path);
-      final EditContext context = EditContext(unit: unit, codecs: codecs, registry: registry, families: families);
+      final EditContext context = EditContext(unit: unit, codecs: codecs, registry: registry, families: families, bindings: bindings);
 
       final OperationOutcome outcome;
       try {

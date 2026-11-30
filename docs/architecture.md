@@ -201,6 +201,31 @@ nativo, eventos `navigate`, árvore resumida, `setSelectionById`, `screenshot`).
 sozinho em modo básico: selecionar, editar propriedades/eventos, hot reload, undo e preview funcionam;
 os recursos que dependem do runtime são escondidos ou recusados com uma mensagem clara.
 
+## 8.4 Data binding e state management
+
+Ver [ADR 0010](adr/0010-data-binding-and-state-management.md). Cada propriedade pode ser literal (editor
+especializado), expressão (`fx`) ou *binding* (🔗).
+
+O `BindingService` monta o `BindingScope` da posição: locais, variáveis de builder/loop, campos do
+`State`, `widget.*` e top-level. Junta a isso as fontes dos adaptadores de state management (setState,
+ValueNotifier, provider, flutter_bloc, Riverpod), escolhidos pelo `pubspec`. Depois expande membros e
+casa tipos com conversões idiomáticas.
+
+As mesmas abstrações fornecem as ações de evento: `setState(() => x++)`,
+`context.read<Cart>().add(…)`, `bloc.add(Evento())`, `ref.read(p.notifier).m()`. Nada exige anotação
+no código do app; tudo é Dart comum, validado pela transação.
+
+## 8.5 Agentes de IA (MCP)
+
+Ver [ADR 0011](adr/0011-ai-agents-via-mcp.md) e o [guia](agents.md). O motor expõe um servidor MCP
+(`designer_code_engine mcp`) com ferramentas `McpTool` sobre o mesmo facade usado pela extensão:
+`outline`, `describe_widget`, `palette`, `bindings`, `event_actions`, `edit` (validado; nunca grava se
+houver erro novo, nem por cima de um arquivo sujo no editor).
+
+A extensão publica a sessão ao vivo em `.dart_tool/flutter_designer/session.json` (`SessionBridge`),
+e o MCP a usa pelo VM service para `selection`, `select_widget`, `screenshot` e `hot_reload`. O
+agente produz e o usuário refina no visual.
+
 ## 9. Runtime bridge, segurança e release
 
 * Protocolo sobre o VM Service ([ADR 0004](adr/0004-protocol-over-vm-service.md)): nenhuma porta nova;
@@ -233,14 +258,16 @@ Code: "Reloaded 1 of 1069 libraries in 623ms").
 ## 12. Extensibilidade (plugins)
 
 Pontos de extensão já existentes: `WidgetProvider`, `flutter_designer.yaml`, `ValueCodec`,
-`EditOperation`, `ContainerLayoutStrategy`, `NodeLabeler`, `DesignerKeymap`, editores do webview.
+`EditOperation`, `EventActionBuilder`, `StateManagementAdapter` (`BindingSourceProvider` +
+`EventActionProvider`), `McpTool`, `ContainerLayoutStrategy`, `NodeLabeler`, `DesignerKeymap`, editores
+do webview.
 Planejado: carregar codecs/operações/editores de pacotes "designer aware" (ver roadmap).
 
 ## 13. Limitações atuais
 
 Ver [known-issues.md](known-issues.md). Principais: mover entre arquivos diferentes não é suportado;
-entradas da paleta sem tamanho visível (ex.: `Expanded(child: SizedBox())`) não têm preview; modo
-"básico" (apps sem o runtime) não implementado.
+entradas da paleta sem tamanho visível (ex.: `Expanded(child: SizedBox())`) não têm preview; o modo
+básico (apps sem o runtime, §8.3) não tem overlay, inserção/arraste no app, multi-seleção nem viewport.
 
 ## 14. Roadmap
 
@@ -254,5 +281,6 @@ entradas da paleta sem tamanho visível (ex.: `Expanded(child: SizedBox())`) nã
   (navegação por widget/rota nomeada/go_router, SnackBar, diálogo, pop), galeria `@Preview`, inspetor de
   tema, converter widget (Row↔Column, animado, botões), design-time data.
 * **Fase 3 (restante)**: forçar M2/M3 e temas alternativos ao vivo (exige injeção abaixo do
-  `MaterialApp`), estados de widget (WidgetState), adaptadores de state management, editor de
-  animações explícitas, plugins com codecs/operações próprios. (Modo básico via Inspector: feito.)
+  `MaterialApp`), estados de widget (WidgetState), editor de animações explícitas, plugins com
+  codecs/operações próprios. (Feitos: modo básico via Inspector; data binding e adaptadores de state
+  management.)

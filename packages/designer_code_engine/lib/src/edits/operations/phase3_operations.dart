@@ -5,11 +5,8 @@ import 'package:analyzer/source/source_range.dart';
 
 import '../../engine_exception.dart';
 import '../../model/widget_node.dart';
-import '../../registry/template_builder.dart';
-import '../../registry/widget_definition.dart';
-import '../../values/codecs.dart' show dartString;
-import '../../values/value_codec.dart';
 import '../edit_operation.dart';
+import '../event_actions.dart';
 import '../text_edit.dart';
 import 'property_operations.dart';
 
@@ -50,13 +47,16 @@ class SetPropertyManyOperation extends EditOperation {
   }
 }
 
-/// `setEventAction {target, name, action: {kind, …}, overwriteExpression?}`
+/// `setEventAction {target, name, action: {kind, …}, strategy?}`
 ///
 /// Common event actions generated as plain, idiomatic Flutter (no low-code
-/// runtime): `navigate` (to a project screen), `snackbar`, `dialog`, `pop`.
-/// The callback's arity follows the event's function type.
+/// runtime). Each `kind` is an [EventActionBuilder] (navigate, snackbar,
+/// dialog, pop, named routes, go_router, state management); the callback's
+/// arity follows the event's function type.
 class SetEventActionOperation extends EditOperation {
-  const SetEventActionOperation();
+  const SetEventActionOperation({this.builders = defaultEventActions});
+
+  final List<EventActionBuilder> builders;
 
   @override
   String get name => 'setEventAction';
@@ -69,7 +69,12 @@ class SetEventActionOperation extends EditOperation {
     final FormalParameterElement? parameter = node.parameter(event);
     final DartType? type = parameter?.type;
     if (type is! FunctionType) throw EngineException('notAnEvent', '${node.displayName}.$event is not a callback parameter.');
-    final WidgetDefinition? destination = action['widget'] is String ? await context.registry.require(action['widget']! as String) : null;
+    final String kind = action.requireString('kind');
+    final EventActionBuilder builder = builders.firstWhere(
+      (EventActionBuilder b) => b.kind == kind,
+      orElse: () => throw EngineException('invalidAction', 'Unknown action $kind'),
+    );
+    final ActionRenderer render = await builder.prepare(action, context, node);
 
     final Expression? existing = node.argumentFor(parameter!);
     final bool replace = params['strategy'] == 'replace' || action['overwrite'] == true;
@@ -82,7 +87,7 @@ class SetEventActionOperation extends EditOperation {
     final int arity = type.formalParameters.where((FormalParameterElement p) => p.isPositional).length;
     final String callbackParams = List<String>.generate(arity, (int i) => '_' * (i + 1)).join(', ');
     final List<TextEdit> edits = await context.buildEdits((builder, names) {
-      final String source = '($callbackParams) => ${_body(action, destination, names)}';
+      final String source = '($callbackParams) => ${render(names)}';
       final TextEdit edit = PropertyEditPlanner(context, node, names, overwriteExpression: true).plan(
         PropertyAssignment(name: event, value: <String, Object?>{'kind': 'expression', 'source': source}),
       );
@@ -90,45 +95,10 @@ class SetEventActionOperation extends EditOperation {
     });
     return PlannedEdit(
       edits: edits,
-      label: 'Set ${node.className}.$event → ${action['kind']}',
+      label: 'Set ${node.className}.$event → ${action['label'] ?? kind}',
       anchor: TextEdits.mapOffset(edits, node.creationOffset, stickToStart: true),
     );
   }
 
   static String _abbreviate(String s) => s.length <= 60 ? s : '${s.substring(0, 59)}…';
-
-  String _body(Map<String, Object?> action, WidgetDefinition? destination, NameQualifier names) {
-    String w(String name) => names.qualify(name, importId: 'flutter:widgets');
-    String m(String name) => names.qualify(name, importId: 'flutter:material');
-    String text(Object? value, String fallback) => '${w('Text')}(${dartString(value is String && value.isNotEmpty ? value : fallback)})';
-    switch (action['kind']) {
-      case 'navigate':
-        if (destination == null || destination.template == null || destination.requiredInputs.isNotEmpty) {
-          throw EngineException('invalidAction', 'Navigate needs a destination widget that can be created without inputs.');
-        }
-        final String screen = TemplateRenderer.render(destination.template!, names, defaultImportId: destination.importId);
-        final String created = destination.constCapable ? 'const $screen' : screen;
-        return '${w('Navigator')}.of(context).push(${m('MaterialPageRoute')}<void>(builder: (context) => $created))';
-      case 'snackbar':
-        return '${m('ScaffoldMessenger')}.of(context).showSnackBar(const ${m('SnackBar')}(content: ${text(action['message'], 'Done')}))';
-      case 'dialog':
-        return '${m('showDialog')}<void>(context: context, builder: (context) => ${m('AlertDialog')}('
-            'title: const ${text(action['title'], 'Title')}, '
-            'content: const ${text(action['message'], 'Message')}, '
-            'actions: [${m('TextButton')}(onPressed: () => ${w('Navigator')}.of(context).pop(), child: const ${text(null, 'OK')})]))';
-      case 'pop':
-        return '${w('Navigator')}.of(context).pop()';
-      case 'navigateNamed':
-        final Object? route = action['route'];
-        if (route is! String || route.isEmpty) throw EngineException('invalidAction', 'navigateNamed needs a route');
-        return '${w('Navigator')}.of(context).pushNamed(${dartString(route)})';
-      case 'goRoute':
-        final Object? route = action['route'];
-        if (route is! String || route.isEmpty) throw EngineException('invalidAction', 'goRoute needs a route');
-        // The go/push extension methods on BuildContext come from go_router.
-        names.qualify('GoRouter', importId: 'package:go_router/go_router.dart');
-        return 'context.${action['method'] == 'push' ? 'push' : 'go'}(${dartString(route)})';
-    }
-    throw EngineException('invalidAction', 'Unknown action ${action['kind']}');
-  }
 }

@@ -123,6 +123,19 @@ class FileNameQualifier implements NameQualifier {
     });
   }
 
+  @override
+  void require(String name, {required String importId}) {
+    _cache.putIfAbsent('$importId::?$name', () {
+      if (unit.libraryFragment.scope.lookup(name).getter != null) return name;
+      final String uri = families.resolve(importId, _existingImports);
+      if (!_existingImports.contains(uri)) {
+        builder.importLibraryElement(Uri.parse(uri));
+        _existingImports.add(uri);
+      }
+      return name;
+    });
+  }
+
   String _prefixFor(String uri) {
     final String base = RegExp(r'^package:([^/]+)/').firstMatch(uri)?.group(1) ?? 'lib';
     final String candidate = base.replaceAll(RegExp(r'[^A-Za-z0-9_]'), '_');

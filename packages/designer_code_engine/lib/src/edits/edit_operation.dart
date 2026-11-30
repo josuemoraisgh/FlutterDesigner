@@ -3,6 +3,7 @@ import 'package:analyzer_plugin/protocol/protocol_common.dart' show SourceEdit, 
 import 'package:analyzer_plugin/utilities/change_builder/change_builder_core.dart';
 import 'package:analyzer_plugin/utilities/change_builder/change_builder_dart.dart';
 
+import '../binding/binding_service.dart';
 import '../engine_exception.dart';
 import '../model/widget_node.dart';
 import '../registry/widget_registry.dart';
@@ -17,12 +18,16 @@ class EditContext {
     required this.codecs,
     required this.registry,
     required this.families,
+    required this.bindings,
   });
 
   final ResolvedUnitResult unit;
   final ValueCodecRegistry codecs;
   final WidgetRegistry registry;
   final LibraryFamilyResolver families;
+
+  /// Data binding and state-management actions at a widget.
+  final BindingService bindings;
 
   String get path => unit.path;
   String get content => unit.content;

@@ -3,6 +3,7 @@ import * as vscode from 'vscode';
 import { CodeEngine } from './core/engine/codeEngine';
 import { TreeNode } from './core/runtime/protocol';
 import { createLogger, VsCodeInteraction } from './vscode/adapters';
+import { registerAgentSupport } from './vscode/agents';
 import { registerCommands } from './vscode/commands';
 import { findProjectRoot } from './vscode/environment';
 import { DesignLauncher } from './vscode/launcher';
@@ -107,6 +108,7 @@ export function activate(context: vscode.ExtensionContext): FlutterDesignerApi {
     }),
     vscode.window.registerWebviewViewProvider(PropertiesViewProvider.viewId, properties, { webviewOptions: { retainContextWhenHidden: true } }),
     ...registerCommands({ sessions, launcher, palette, properties, log, logger }),
+    ...registerAgentSupport(context, sessions, logger),
     registerLaunchDiagnostics(logger),
   );
 

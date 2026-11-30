@@ -1,4 +1,6 @@
 import * as vscode from 'vscode';
+import { FileSnapshotSink, SessionBridge } from '../core/agents/sessionBridge';
+import { checkFlutterVersion, readFlutterVersion } from '../core/compat/flutterVersion';
 import { CodeEngine, CodeEngineProcess, resolveEngineLaunch } from '../core/engine/codeEngine';
 import { Emitter } from '../core/events';
 import { EditHistory } from '../core/history/editHistory';
@@ -34,7 +36,14 @@ export class SessionManager implements vscode.Disposable {
   private readonly disposables: vscode.Disposable[] = [];
   private readonly engines = new Map<string, Promise<CodeEngineProcess>>();
   private current:
-    | { session: DesignSession; runtime: DesignerRuntime; vm: VmServiceClient; reloader: VmServiceHotReloader; debugSession?: vscode.DebugSession }
+    | {
+        session: DesignSession;
+        runtime: DesignerRuntime;
+        vm: VmServiceClient;
+        reloader: VmServiceHotReloader;
+        debugSession?: vscode.DebugSession;
+        bridge?: SessionBridge;
+      }
     | undefined;
   private _state: ConnectionState = { kind: 'idle' };
   readonly history = new EditHistory();
@@ -58,6 +67,11 @@ export class SessionManager implements vscode.Disposable {
       vscode.debug.onDidTerminateDebugSession((s) => {
         if (this.current?.debugSession?.id === s.id) this.disconnect('The debug session ended.');
       }),
+      // Agents must not overwrite files with unsaved editor changes.
+      vscode.workspace.onDidChangeTextDocument((e) => {
+        if (e.document.languageId === 'dart') this.current?.bridge?.schedule(400);
+      }),
+      vscode.workspace.onDidSaveTextDocument(() => this.current?.bridge?.schedule(50)),
     );
   }
 
@@ -104,6 +118,13 @@ export class SessionManager implements vscode.Disposable {
       return;
     }
     this.setState({ kind: 'connecting', detail: 'Connecting to the app…' });
+    const toolchain = resolveToolchain();
+    const version = checkFlutterVersion(toolchain.flutterRoot ? readFlutterVersion(toolchain.flutterRoot) : undefined);
+    if (version.status === 'unsupported') {
+      // Not blocking: basic mode may work, but it is not supported.
+      this.logger.warn(version.message);
+      void vscode.window.showWarningMessage(version.message);
+    }
     let vm: VmServiceClient | undefined;
     let runtime: DesignerRuntime | undefined;
     try {
@@ -147,6 +168,14 @@ export class SessionManager implements vscode.Disposable {
       this.current = { session, runtime, vm, reloader: vmReloader, debugSession };
       vm.onClose(() => this.disconnect('The app disconnected.'));
       await session.start();
+      if (vscode.workspace.getConfiguration('flutterDesigner').get<boolean>('agents.shareSession', true)) {
+        this.current.bridge = new SessionBridge(
+          session,
+          new FileSnapshotSink(projectRoot),
+          { projectRoot, vmServiceUri, runtime: runtime.kind },
+          () => vscode.workspace.textDocuments.filter((d) => d.isDirty && d.languageId === 'dart').map((d) => d.uri.fsPath),
+        );
+      }
       const basic = runtime.kind === 'inspector' ? ' · basic mode (Flutter Inspector)' : '';
       this.setState({ kind: 'connected', detail: `${projectRoot.split(/[\\/]/).pop()} — ${debugSession?.name ?? 'attached'}${basic}` });
       this.sessionEmitter.fire(session);
@@ -174,6 +203,7 @@ export class SessionManager implements vscode.Disposable {
     const current = this.current;
     if (!current) return;
     this.current = undefined;
+    current.bridge?.dispose();
     current.session.dispose();
     current.runtime.dispose();
     current.reloader.dispose();

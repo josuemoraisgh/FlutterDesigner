@@ -262,6 +262,17 @@
         "title": "Convert Widget to…",
         "category": "Flutter Designer",
         "icon": "$(arrow-swap)"
+      },
+      {
+        "command": "flutterDesigner.configureAgents",
+        "title": "Configure AI Agents (MCP)",
+        "category": "Flutter Designer"
+      },
+      {
+        "command": "flutterDesigner.copySelectionForAgent",
+        "title": "Copy Selection for AI Chat",
+        "category": "Flutter Designer",
+        "icon": "$(copy)"
       }
     ],
     "menus": {
@@ -320,6 +331,11 @@
           "command": "flutterDesigner.showTheme",
           "when": "view == flutterDesigner.widgetTree && flutterDesigner.connected",
           "group": "navigation@7"
+        },
+        {
+          "command": "flutterDesigner.copySelectionForAgent",
+          "when": "view == flutterDesigner.properties && flutterDesigner.connected",
+          "group": "navigation"
         }
       ],
       "view/item/context": [
@@ -513,9 +529,20 @@
           "type": "number",
           "default": 1200,
           "description": "After saving, how long to wait for an on-save hot reload (Dart-Code) before triggering one explicitly."
+        },
+        "flutterDesigner.agents.shareSession": {
+          "type": "boolean",
+          "default": true,
+          "description": "Publish the live design session (VM service URI, mode, selected widget, unsaved files) in .dart_tool/flutter_designer/session.json so AI agents using the Flutter Designer MCP tools know what you are pointing at."
         }
       }
-    }
+    },
+    "mcpServerDefinitionProviders": [
+      {
+        "id": "flutterDesigner.mcp",
+        "label": "Flutter Designer"
+      }
+    ]
   },
   "scripts": {
     "build": "tsc -p . && tsc -p webview && node esbuild.mjs",

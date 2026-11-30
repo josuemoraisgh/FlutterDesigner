@@ -2,11 +2,82 @@ import assert from 'node:assert/strict';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { test } from 'node:test';
+import { pathToFileURL } from 'node:url';
+import { selectionContextMarkdown } from '../../src/core/agents/selectionContext';
+import { ObservableSession, SessionBridge, SessionSnapshot } from '../../src/core/agents/sessionBridge';
+import { checkFlutterVersion, compareVersions, MINIMUM_FLUTTER_VERSION } from '../../src/core/compat/flutterVersion';
+import { Emitter } from '../../src/core/events';
 import { FramedJsonRpcClient, RpcError } from '../../src/core/engine/framedJsonRpc';
 import { EditHistory } from '../../src/core/history/editHistory';
 import { Methods, PROTOCOL_VERSION } from '../../src/core/runtime/protocol';
 import { minimalDiff, positionAt } from '../../src/core/text/textDiff';
 import { VmServiceClient } from '../../src/core/vmService/vmServiceClient';
+
+test('Flutter version floor: 3.50 and newer are supported', () => {
+  assert.equal(MINIMUM_FLUTTER_VERSION, '3.50.0');
+  assert.equal(compareVersions('3.50.1', '3.50.0'), 1);
+  assert.equal(compareVersions('3.50.0-1.0.pre', '3.50.0'), 0);
+  assert.equal(compareVersions('3.9.0', '3.50.0'), -1, 'numeric, not lexicographic');
+  assert.equal(compareVersions('4.0.0', '3.50.0'), 1);
+  assert.equal(checkFlutterVersion({ version: '3.50.1' }).status, 'supported');
+  const old = checkFlutterVersion({ version: '3.47.0' });
+  assert.equal(old.status, 'unsupported');
+  assert.match((old as { message: string }).message, /3\.50\.0 or newer/);
+  assert.equal(checkFlutterVersion(undefined).status, 'unknown');
+});
+
+test('session bridge publishes selection, mode and dirty files; inactive on dispose', async () => {
+  const selection = new Emitter<any>();
+  const mode = new Emitter<any>();
+  const fake = {
+    selection: undefined as any,
+    mode: 'design',
+    onDidChangeSelection: selection.event,
+    onDidChangeMode: mode.event,
+  };
+  const written: SessionSnapshot[] = [];
+  const bridge = new SessionBridge(
+    fake as unknown as ObservableSession,
+    { write: (s) => written.push(s) },
+    { projectRoot: '/app', vmServiceUri: 'ws://127.0.0.1:1/x=/ws', runtime: 'designer' },
+    () => ['/app/lib/main.dart'],
+  );
+  assert.equal(written.length, 1, 'published on start');
+  assert.equal(written[0].selection, null);
+  const mainUri = pathToFileURL(path.resolve('/app/lib/main.dart')).toString();
+  fake.selection = {
+    node: { type: 'ElevatedButton', location: { file: mainUri, line: 10, column: 7 } },
+    additional: [{ type: 'Text', location: { file: mainUri, line: 12, column: 9 } }],
+  };
+  selection.fire(fake.selection);
+  await new Promise((r) => setTimeout(r, 150));
+  const last = written[written.length - 1];
+  assert.equal(last.selection?.widget, 'ElevatedButton');
+  assert.equal(last.selection?.file, path.resolve('/app/lib/main.dart'), 'plain file path for agents');
+  assert.equal(last.selection?.line, 10);
+  assert.equal(last.selection?.additional[0].widget, 'Text');
+  assert.deepEqual(last.dirtyFiles, ['/app/lib/main.dart']);
+  assert.equal(last.vmServiceUri, 'ws://127.0.0.1:1/x=/ws');
+  bridge.dispose();
+  const final = written[written.length - 1];
+  assert.equal(final.active, false);
+  assert.equal(final.vmServiceUri, undefined, 'no URI once the session ended');
+});
+
+test('selection context markdown gives agents the target and the source', () => {
+  const md = selectionContextMarkdown({
+    relativePath: 'lib/main.dart',
+    line: 10,
+    column: 7,
+    widget: 'ElevatedButton',
+    ancestors: ['Column', 'Padding'],
+    source: "ElevatedButton(onPressed: salvar, child: const Text('Salvar'))",
+  });
+  assert.match(md, /`ElevatedButton` at lib\/main\.dart:10:7/);
+  assert.match(md, /Inside: Column › Padding/);
+  assert.match(md, /```dart\nElevatedButton/);
+  assert.match(md, /\{"file": "lib\/main\.dart", "line": 10, "column": 7\}/);
+});
 
 test('minimalDiff finds the smallest replacement', () => {
   assert.deepEqual(minimalDiff('width: 100,', 'width: 200,'), { offset: 7, length: 1, replacement: '2' });

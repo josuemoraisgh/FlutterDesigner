@@ -41,6 +41,18 @@ class EngineApi {
         content: p['content'] as String?,
         target: _map(p, 'target'),
       ))
+      ..register('bindings', (Map<String, Object?> p) => _requireEngine.bindings(
+        _file(p),
+        content: p['content'] as String?,
+        target: _map(p, 'target'),
+        name: (p['name'] as String?) ?? (throw EngineException('invalidParams', 'name is required')),
+        path: <String>[for (final Object? s in (p['path'] as List<Object?>?) ?? const <Object?>[]) '$s'],
+      ))
+      ..register('eventActions', (Map<String, Object?> p) => _requireEngine.eventActions(
+        _file(p),
+        content: p['content'] as String?,
+        target: _map(p, 'target'),
+      ))
       ..register('outline', (Map<String, Object?> p) => _requireEngine.outline(_file(p), content: p['content'] as String?))
       ..register('edit', (Map<String, Object?> p) => _requireEngine.edit(
         _file(p),

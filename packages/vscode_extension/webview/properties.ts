@@ -433,9 +433,27 @@ function propertyRow(p: Json, ctx: Ctx = { path: [] }): HTMLElement {
       )
     : null;
   const reset = p.hasArgument && !p.required ? el('button', { className: 'icon', title: 'Remove argument (use default)', onclick: () => removeProperty(ctx, p.name) }, '↺') : null;
+  const bound = isExpression && p.value?.binding === true;
+  const bind = el(
+    'button',
+    {
+      className: `icon bind ${bound ? 'on' : ''}`,
+      title: bound ? `Bound to ${p.value.source}. Click to bind to another value.` : 'Bind to a value (state, widget field, provider…)',
+      onclick: () => send({ type: 'bind', name: p.name, path: ctx.path }),
+    },
+    '🔗',
+  );
   const label = el('label', { className: p.hasArgument ? 'set' : '', title: `${p.type}${p.documentation ? `\n\n${p.documentation}` : ''}` }, p.name, p.required ? el('span', { className: 'req' }, '*') : null);
   const warn = fxMode.has(`literal:${key}`);
-  return el('div', { className: 'row', 'data-name': key }, label, el('div', { className: `editor ${warn ? 'warn' : ''}`, title: warn ? `Replaces ${p.value?.source}` : null }, editor), fxToggle, reset);
+  return el(
+    'div',
+    { className: `row ${bound ? 'bound' : ''}`, 'data-name': key },
+    label,
+    el('div', { className: `editor ${warn ? 'warn' : ''}`, title: warn ? `Replaces ${p.value?.source}` : null }, editor),
+    fxToggle,
+    bind,
+    reset,
+  );
 }
 
 function eventRow(e: Json): HTMLElement {
@@ -465,7 +483,7 @@ function eventRow(e: Json): HTMLElement {
     v.kind === 'methodRef' || v.kind === 'closure'
       ? el('button', { className: 'icon', title: v.kind === 'methodRef' ? `Go to ${v.method}` : 'Go to closure', onclick: () => send({ type: 'goToHandler', event: e.name, offset: v.offset }) }, '↗')
       : null,
-    el('button', { className: 'icon', title: 'Choose an action (navigate, snackbar, dialog…)', onclick: () => send({ type: 'eventAction', event: e.name }) }, '⚡'),
+    el('button', { className: 'icon', title: 'Choose an action (navigate, dialog, setState, provider, bloc…)', onclick: () => send({ type: 'eventAction', event: e.name }) }, '⚡'),
     v.kind === 'null' || v.kind === 'closure'
       ? el(
           'button',
