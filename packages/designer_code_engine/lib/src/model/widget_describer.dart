@@ -163,7 +163,7 @@ class WidgetDescriber {
       }
       final MethodElement? copyWith = CompositeTypes.copyWithOf(argument.staticType);
       final DartType? staticType = argument.staticType;
-      if (copyWith != null && staticType is InterfaceType && CompositeTypes.editable.contains(staticType.element.name)) {
+      if (copyWith != null && staticType is InterfaceType && CompositeTypes.isEditable(staticType.element)) {
         return _Composite(staticType.element.name!, copyWith.formalParameters, null, viaCopyWith: true);
       }
       return null;

@@ -28,6 +28,7 @@ import 'model/widget_clipboard.dart';
 import 'model/widget_describer.dart';
 import 'model/widget_node.dart';
 import 'project/entrypoint_generator.dart';
+import 'project/package_profiles.dart';
 import 'project/preview_generator.dart';
 import 'project/route_discovery.dart';
 import 'project/project_info.dart';
@@ -280,6 +281,13 @@ class DesignerCodeEngine {
     return _iconCache[className] = icons;
   }
 
+  /// What the designer learned from each dependency (widgets, state APIs,
+  /// reactivity, context values, recipes) — inferred, no configuration.
+  Future<List<Map<String, Object?>>> packageProfiles() => workspace.query(
+    p.join(_project.root, 'lib'),
+    (AnalysisSession session) => PackageProfiles.build(session: session, project: _project, registry: registry, bindings: _bindings),
+  );
+
   /// Navigation targets declared by the app (named routes, go_router paths).
   Map<String, Object?> routes() => <String, Object?>{
     'routes': RouteDiscovery.discover(_project.root),
@@ -306,6 +314,9 @@ class DesignerCodeEngine {
       return name == 'pubspec.yaml' || name == 'package_config.json' || name == 'flutter_designer.yaml' || name == 'analysis_options.yaml';
     });
     if (projectChanged) {
+      if (paths.any((String f) => p.basename(f) == 'package_config.json' || p.basename(f) == 'pubspec.yaml')) {
+        await workspace.packagesChanged();
+      }
       _project = ProjectInfo.load(_project.root);
       _rebuildProjectServices();
     } else if (paths.any((String f) => f.endsWith('.dart'))) {

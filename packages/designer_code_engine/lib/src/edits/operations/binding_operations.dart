@@ -1,6 +1,7 @@
 import 'package:analyzer/source/source_range.dart';
 
 import '../../binding/binding_model.dart';
+import '../../engine_exception.dart';
 import '../../model/widget_node.dart';
 import '../../registry/template_builder.dart';
 import '../edit_operation.dart';
@@ -11,9 +12,9 @@ import 'property_operations.dart';
 /// value listed by the `bindings` request (§20 "binding" mode).
 ///
 /// The candidate id is re-resolved at the widget, so only values valid at
-/// this position (in scope, matching type) are written. A `ValueListenable`
-/// also wraps the widget in `ValueListenableBuilder` so it rebuilds on
-/// change; the widget itself stays selected.
+/// this position (in scope, matching type) are written. When the value's
+/// recipe needs a rebuilding wrapper (`ValueListenableBuilder`, `Obx`,
+/// `Observer`…), the widget is wrapped; the widget itself stays selected.
 class BindPropertyOperation extends EditOperation {
   const BindPropertyOperation();
 
@@ -40,12 +41,13 @@ class BindPropertyOperation extends EditOperation {
       );
       builder.addSimpleReplacement(SourceRange(edit.offset, edit.length), edit.replacement);
       if (wrap != null) {
-        final String listenableBuilder = names.qualify('ValueListenableBuilder', importId: 'flutter:widgets');
-        builder.addSimpleInsertion(
-          node.offset,
-          '$listenableBuilder(valueListenable: ${wrap.listenable}, builder: (context, ${wrap.variable}, _) => ',
-        );
-        builder.addSimpleInsertion(node.end, ')');
+        const String child = r'$child';
+        final int split = wrap.template.indexOf(child);
+        if (split < 0) throw EngineException('invalidRecipe', 'The wrap of ${wrap.widget} lacks \$child.');
+        final String before = TemplateRenderer.render(wrap.template.substring(0, split), names, defaultImportId: 'flutter:widgets');
+        final String after = TemplateRenderer.render(wrap.template.substring(split + child.length), names, defaultImportId: 'flutter:widgets');
+        builder.addSimpleInsertion(node.offset, before);
+        builder.addSimpleInsertion(node.end, after);
       }
     });
     final String label = <String>[...path, property].join('.');

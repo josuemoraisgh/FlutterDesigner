@@ -2,3 +2,16 @@ widgets:
   - class: PedidoTile
     designTimeData:
       pedido: "const Pedido('P-001')"
+
+# A state convention of this project, declared as data (no designer code).
+state:
+  - id: appStore
+    label: AppStore
+    packages: [flutter]
+    subjects:
+      - extends: AppStore@sample_app
+    bind:
+      expr: "{T}.instance"
+      reactive: false
+    actions:
+      methods: "{T}.instance.{call}"

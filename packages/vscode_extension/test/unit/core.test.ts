@@ -1,17 +1,86 @@
 import assert from 'node:assert/strict';
 import * as fs from 'node:fs';
+import * as os from 'node:os';
 import * as path from 'node:path';
 import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
 import { selectionContextMarkdown } from '../../src/core/agents/selectionContext';
 import { ObservableSession, SessionBridge, SessionSnapshot } from '../../src/core/agents/sessionBridge';
 import { checkFlutterVersion, compareVersions, MINIMUM_FLUTTER_VERSION } from '../../src/core/compat/flutterVersion';
+import { changedProfiles, dependencyState, PackageProfile, profileSummary, pubspecDependencies, resolvedPackages } from '../../src/core/project/dependencySync';
 import { Emitter } from '../../src/core/events';
 import { FramedJsonRpcClient, RpcError } from '../../src/core/engine/framedJsonRpc';
 import { EditHistory } from '../../src/core/history/editHistory';
 import { Methods, PROTOCOL_VERSION } from '../../src/core/runtime/protocol';
 import { minimalDiff, positionAt } from '../../src/core/text/textDiff';
 import { VmServiceClient } from '../../src/core/vmService/vmServiceClient';
+
+test('pubspec dependencies: both sections, comments, nested maps ignored', () => {
+  const pubspec = [
+    'name: app # the app',
+    'dependencies:',
+    '  flutter:',
+    '    sdk: flutter',
+    '  provider: ^6.1.0   # state',
+    '  flutter_modular:',
+    '    version: ^7.0.0',
+    '  # get: ^4.0.0',
+    'dev_dependencies:',
+    '  flutter_test:',
+    '    sdk: flutter',
+    'flutter:',
+    '  uses-material-design: true',
+  ].join('\n');
+  assert.deepEqual(pubspecDependencies(pubspec), ['flutter', 'provider', 'flutter_modular', 'flutter_test']);
+  assert.deepEqual([...resolvedPackages('{"packages":[{"name":"provider"},{"name":"flutter"}]}')], ['provider', 'flutter']);
+  assert.equal(resolvedPackages('not json').size, 0);
+});
+
+test('dependency state: never resolved, missing package, pubspec newer, up to date', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'fd-deps-'));
+  try {
+    fs.writeFileSync(path.join(root, 'pubspec.yaml'), 'name: app\ndependencies:\n  provider: any\n');
+    assert.equal(dependencyState(root).status, 'stale', 'no package_config yet');
+    fs.mkdirSync(path.join(root, '.dart_tool'));
+    const config = path.join(root, '.dart_tool', 'package_config.json');
+    fs.writeFileSync(config, '{"packages":[]}');
+    const missing = dependencyState(root);
+    assert.equal(missing.status, 'stale');
+    assert.deepEqual((missing as { missing: string[] }).missing, ['provider']);
+    fs.writeFileSync(config, '{"packages":[{"name":"provider"}]}');
+    assert.equal(dependencyState(root).status, 'upToDate');
+    const later = new Date(Date.now() + 5000);
+    fs.utimesSync(path.join(root, 'pubspec.yaml'), later, later);
+    assert.equal(dependencyState(root).status, 'stale', 'pubspec edited after pub get');
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('package profiles: changes are new packages or new versions; summary reads naturally', () => {
+  const profile = (name: string, version: string, extra: Partial<PackageProfile> = {}): PackageProfile => ({
+    name,
+    version,
+    direct: true,
+    widgetCount: 0,
+    widgets: [],
+    state: { lookups: [], keys: [], wrappers: [], registered: [] },
+    accessors: [],
+    recipes: [],
+    ...extra,
+  });
+  const before = [profile('provider', '6.1.0')];
+  const after = [profile('provider', '6.1.0'), profile('get_it', '9.0.0'), { ...profile('dio', '5.0.0'), direct: false }];
+  assert.deepEqual(changedProfiles(undefined, after), [], 'first analysis is not a change');
+  assert.deepEqual(changedProfiles(before, after).map((p) => p.name), ['get_it'], 'transitive packages are not announced');
+  assert.deepEqual(changedProfiles(before, [profile('provider', '6.2.0')]).map((p) => p.name), ['provider']);
+  const rich = profile('flutter_mobx', '2.4.0', {
+    widgetCount: 3,
+    state: { lookups: [], keys: [], wrappers: ['Observer'], registered: [] },
+  });
+  assert.equal(profileSummary(rich), '3 widgets · rebuilds with Observer');
+  assert.equal(profileSummary(profile('meta', '1.0.0')), 'nothing designer-relevant found');
+});
 
 test('Flutter version floor: 3.50 and newer are supported', () => {
   assert.equal(MINIMUM_FLUTTER_VERSION, '3.50.0');

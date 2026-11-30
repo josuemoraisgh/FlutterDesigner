@@ -1,3 +1,4 @@
+import type { PackageProfile } from '../project/dependencySync';
 import { ChildProcess, spawn } from 'child_process';
 import * as fs from 'fs';
 import * as path from 'path';
@@ -164,6 +165,8 @@ export interface CodeEngine {
   copyWidget(file: string, content: string | undefined, target: SourceTarget): Promise<CopiedWidget>;
   generatePreviews(): Promise<{ path: string; count: number; ids: string[]; dropped: string[] }>;
   routes(): Promise<{ routes: { kind: 'named' | 'goRouter'; path: string; name?: string; file: string; line: number }[]; usesGoRouter: boolean }>;
+  /** What the engine learned from each dependency (inferred, no configuration). */
+  packages(): Promise<{ packages: PackageProfile[] }>;
   bindings(file: string, content: string | undefined, target: SourceTarget, name: string, path: string[]): Promise<{ type: string; candidates: BindingCandidate[] }>;
   eventActions(file: string, content: string | undefined, target: SourceTarget): Promise<{ adapters: string[]; actions: StateActionInfo[] }>;
   projectInfo(): Promise<Record<string, any>>;
@@ -305,6 +308,10 @@ export class CodeEngineProcess implements CodeEngine {
 
   routes(): Promise<{ routes: { kind: 'named' | 'goRouter'; path: string; name?: string; file: string; line: number }[]; usesGoRouter: boolean }> {
     return this.rpc.request('routes');
+  }
+
+  packages(): Promise<{ packages: PackageProfile[] }> {
+    return this.rpc.request('packages');
   }
 
   bindings(file: string, content: string | undefined, target: SourceTarget, name: string, path: string[]): Promise<{ type: string; candidates: BindingCandidate[] }> {

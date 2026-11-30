@@ -41,17 +41,20 @@ Validado ponta a ponta contra um app Windows real (Flutter 3.50.1 / Dart 3.14):
 | **Modo básico**: F5 comum (sem o runtime) → seleção pelo Inspector, editar → hot reload → UI, undo, preview | E2E básico + VS Code ("Plain F5") |
 | **Data binding** (🔗): `Text('$salvos')` ligado ao `State`; ação `setState(() => salvos++)` gerada → o app real atualiza | E2E + engine |
 | **Agentes de IA (MCP)**: o agente lê a seleção do usuário, captura a tela, edita com validação (o app recarrega) e aponta widgets que o designer seleciona | E2E (cliente MCP real) + engine + VS Code |
-| **State management** sem anotações: provider (`context.watch/read`), flutter_bloc (`state`, `add(Evento())`), Riverpod (`ref.watch`, `notifier`), ValueNotifier (`ValueListenableBuilder`) | engine |
+| **Qualquer pacote do pubspec, sem configuração**: adicionado ao `pubspec` → `pub get` automático → widgets na paleta, estado (provider, Bloc, Riverpod, GetX, MobX, signals, get_it, flutter_modular…), reatividade e valores de `BuildContext` deduzidos pela forma das APIs | engine (111 testes) + VS Code ("dependency pipeline") |
 
-Veja [docs/architecture.md](docs/architecture.md), [docs/protocol.md](docs/protocol.md), os [ADRs](docs/adr/) e [limitações conhecidas](docs/known-issues.md).
+Veja [docs/architecture.md](docs/architecture.md), [docs/protocol.md](docs/protocol.md), os [ADRs](docs/adr/), o [registro de limitações](docs/limitations.md) e os [problemas de ambiente](docs/known-issues.md).
 
 ## Requisitos
 
 * **Flutter 3.50 ou mais novo** (Dart 3.14). É a versão testada. Versões anteriores são recusadas pelo
   modo completo e só recebem aviso no modo básico.
 * VS Code com a extensão Dart/Flutter (Dart-Code).
-* Nenhuma marcação no código: qualquer projeto Flutter funciona. `@Preview` e `flutter_designer.yaml`
-  são opcionais (previews e dados de exemplo).
+* Nenhuma marcação no código: qualquer projeto Flutter funciona, e qualquer pacote adicionado ao
+  `pubspec` é analisado sozinho (view **Dependencies** mostra o que foi aprendido). `@Preview` e
+  `flutter_designer.yaml` são opcionais (previews, dados de exemplo e correções de dedução).
+
+Licença: [BSD-3-Clause](LICENSE).
 
 ## Agentes de IA
 

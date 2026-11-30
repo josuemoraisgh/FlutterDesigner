@@ -103,6 +103,37 @@ abstract final class CompositeTypes {
     'BoxBorder': 'Border',
   };
 
+  /// Whether values of [element] are edited as an object (a property per
+  /// constructor parameter). Beyond the curated SDK list, any *value class*
+  /// qualifies — from the project or any package: concrete, not a widget,
+  /// a public constructor with named parameters and no required positional
+  /// one, `const` or `@immutable`; never a resource (Listenable, `dispose()`),
+  /// which must not be created inside `build`.
+  static bool isEditable(InterfaceElement element) {
+    if (editable.contains(element.name)) return true;
+    if (element is! ClassElement || element.isAbstract || element.isSealed) return false;
+    if (element.library.uri.toString().startsWith('dart:') || FlutterTypes.isWidgetElement(element)) return false;
+    final ConstructorElement? constructor = element.unnamedConstructor;
+    if (constructor == null || !constructor.isPublic) return false;
+    final List<FormalParameterElement> parameters = constructor.formalParameters;
+    if (!parameters.any((FormalParameterElement p) => p.isNamed) || parameters.any((FormalParameterElement p) => p.isRequiredPositional)) {
+      return false;
+    }
+    final bool value = constructor.isConst ||
+        element.metadata.hasImmutable ||
+        element.allSupertypes.any((InterfaceType t) => t.element.metadata.hasImmutable);
+    if (!value) return false;
+    final bool resource = FlutterTypes.isSubtypeOf(element.thisType, _listenable) || element.thisType.getMethod('dispose') != null ||
+        element.allSupertypes.any((InterfaceType t) => t.getMethod('dispose') != null);
+    return !resource;
+  }
+
+  static const ClassRef _listenable = ClassRef.movable(
+    'package:flutter/src/foundation/change_notifier.dart',
+    'Listenable',
+    alsoIn: <String>['package:listen/'],
+  );
+
   /// Concrete class to instantiate for a parameter of [type] in [unit], or
   /// null when the type is not an editable composite.
   static InterfaceElement? concreteClass(DartType type, ResolvedUnitResult unit) {
@@ -111,6 +142,7 @@ abstract final class CompositeTypes {
     final String? name = element.name;
     if (name == null) return null;
     final String concrete = concreteFor[name] ?? name;
+    if (concrete == name && isEditable(element)) return element;
     if (!editable.contains(concrete)) return null;
     if (concrete == name && element is ClassElement && !element.isAbstract) return element;
     final ScopeLookupResult lookup = unit.libraryFragment.scope.lookup(concrete);

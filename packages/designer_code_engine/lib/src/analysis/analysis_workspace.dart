@@ -37,6 +37,10 @@ abstract interface class AnalysisWorkspace {
   /// Tells the analyzer that files changed on disk.
   void filesChanged(Iterable<String> paths);
 
+  /// The package configuration changed (`pub get`): rebuilds the analysis
+  /// contexts so newly resolved packages become visible.
+  Future<void> packagesChanged();
+
   /// Reads the current content of [path] (overlay if any, else disk).
   String read(String path);
 
@@ -47,19 +51,35 @@ abstract interface class AnalysisWorkspace {
 /// an overlay file system.
 class AnalyzerWorkspace implements AnalysisWorkspace {
   AnalyzerWorkspace({required String projectRoot, String? sdkPath})
-    : projectRoot = p.normalize(p.absolute(projectRoot)) {
-    _collection = AnalysisContextCollection(
-      includedPaths: <String>[this.projectRoot],
-      resourceProvider: _overlay,
-      sdkPath: sdkPath ?? defaultSdkPath(),
-    );
+    : projectRoot = p.normalize(p.absolute(projectRoot)),
+      // Normalized: the analyzer rejects `C:/x` (as passed by some shells).
+      _sdkPath = _normalizeSdk(sdkPath ?? defaultSdkPath()) {
+    _collection = _createCollection();
+  }
+
+  final String? _sdkPath;
+
+  static String? _normalizeSdk(String? path) => path == null ? null : p.normalize(p.absolute(path));
+
+  // The package configuration is read when a collection is created.
+  AnalysisContextCollection _createCollection() => AnalysisContextCollection(
+    includedPaths: <String>[projectRoot],
+    resourceProvider: _overlay,
+    sdkPath: _sdkPath,
+  );
+
+  @override
+  Future<void> packagesChanged() async {
+    final AnalysisContextCollection previous = _collection;
+    _collection = _createCollection();
+    await previous.dispose();
   }
 
   @override
   final String projectRoot;
 
   final OverlayResourceProvider _overlay = OverlayResourceProvider(PhysicalResourceProvider.INSTANCE);
-  late final AnalysisContextCollection _collection;
+  late AnalysisContextCollection _collection;
   int _stamp = 0;
 
   /// The Dart SDK of the running VM (`.../dart-sdk/bin/dart` -> `.../dart-sdk`).

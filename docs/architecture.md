@@ -207,13 +207,27 @@ Ver [ADR 0010](adr/0010-data-binding-and-state-management.md). Cada propriedade 
 especializado), expressão (`fx`) ou *binding* (🔗).
 
 O `BindingService` monta o `BindingScope` da posição: locais, variáveis de builder/loop, campos do
-`State`, `widget.*` e top-level. Junta a isso as fontes dos adaptadores de state management (setState,
-ValueNotifier, provider, flutter_bloc, Riverpod), escolhidos pelo `pubspec`. Depois expande membros e
-casa tipos com conversões idiomáticas.
+`State`, `widget.*` e top-level. Nenhuma tecnologia está codificada
+([ADR 0012](adr/0012-dependency-inference.md)). O resto é **deduzido das dependências pela forma das
+APIs**:
+* `ProvidedTypes`: o que o app registra (`Provider<T>`, `registerSingleton<T>`, `c.add(Repo.new)`…);
+* `StateApis`: buscas `T m<T>()`, buscas por chave (`ref.watch(p)`), widgets observadores;
+* `Reactivity`: o que reconstrói a tela (observador do pacote, ou `ListenableBuilder`/`StreamBuilder`/
+  `FutureBuilder`);
+* `ContextAccessorIndex`: `X.of(context)` e extensões de `BuildContext`.
 
-As mesmas abstrações fornecem as ações de evento: `setState(() => x++)`,
-`context.read<Cart>().add(…)`, `bloc.add(Evento())`, `ref.read(p.notifier).m()`. Nada exige anotação
-no código do app; tudo é Dart comum, validado pela transação.
+O `InferredState` combina essas peças em fontes de binding e em ações. Membros de qualquer tipo são
+expandidos só por caminhos que levam ao tipo de destino.
+
+As ações de evento saem das mesmas peças: `setState(() => x++)`, `context.read<Cart>().add(…)`,
+`bloc.add(Evento())`, `ref.read(p.notifier).m()`, `inject<Repo>().m()`, `Get.find<C>().m()`,
+`contagem.value++`, `widget.onSalvar?.call()`, `Navigator.of(context).pop()`. Receitas em
+`flutter_designer.yaml` só corrigem ou acrescentam (`RecipeAdapter`). Tudo é Dart comum, validado pela
+transação.
+
+O `DependencyService` da extensão mantém o designer alinhado ao `pubspec`: roda `pub get` quando falta,
+o motor recria o contexto do analyzer e reanalisa, e a view "Dependencies" mostra o perfil de cada
+pacote.
 
 ## 8.5 Agentes de IA (MCP)
 
@@ -258,16 +272,15 @@ Code: "Reloaded 1 of 1069 libraries in 623ms").
 ## 12. Extensibilidade (plugins)
 
 Pontos de extensão já existentes: `WidgetProvider`, `flutter_designer.yaml`, `ValueCodec`,
-`EditOperation`, `EventActionBuilder`, `StateManagementAdapter` (`BindingSourceProvider` +
-`EventActionProvider`), `McpTool`, `ContainerLayoutStrategy`, `NodeLabeler`, `DesignerKeymap`, editores
+`EditOperation`, `EventActionBuilder`, `BindingSourceProvider`/`EventActionProvider` (dedução e
+receitas), `McpTool`, `ContainerLayoutStrategy`, `NodeLabeler`, `DesignerKeymap`, editores
 do webview.
 Planejado: carregar codecs/operações/editores de pacotes "designer aware" (ver roadmap).
 
 ## 13. Limitações atuais
 
-Ver [known-issues.md](known-issues.md). Principais: mover entre arquivos diferentes não é suportado;
-entradas da paleta sem tamanho visível (ex.: `Expanded(child: SizedBox())`) não têm preview; o modo
-básico (apps sem o runtime, §8.3) não tem overlay, inserção/arraste no app, multi-seleção nem viewport.
+Ver o [registro de limitações](limitations.md): lista única, com IDs estáveis (L-NNN) e status de cada
+item (aberta, parcial, resolvida com commit, ou por decisão).
 
 ## 14. Roadmap
 

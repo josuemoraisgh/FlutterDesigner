@@ -53,6 +53,11 @@
           "name": "Widget Tree"
         },
         {
+          "id": "flutterDesigner.dependencies",
+          "name": "Dependencies",
+          "visibility": "collapsed"
+        },
+        {
           "id": "flutterDesigner.assets",
           "name": "Assets",
           "visibility": "collapsed"
@@ -273,6 +278,12 @@
         "title": "Copy Selection for AI Chat",
         "category": "Flutter Designer",
         "icon": "$(copy)"
+      },
+      {
+        "command": "flutterDesigner.refreshDependencies",
+        "title": "Re-analyze Dependencies",
+        "category": "Flutter Designer",
+        "icon": "$(refresh)"
       }
     ],
     "menus": {
@@ -335,6 +346,11 @@
         {
           "command": "flutterDesigner.copySelectionForAgent",
           "when": "view == flutterDesigner.properties && flutterDesigner.connected",
+          "group": "navigation"
+        },
+        {
+          "command": "flutterDesigner.refreshDependencies",
+          "when": "view == flutterDesigner.dependencies",
           "group": "navigation"
         }
       ],
@@ -534,6 +550,11 @@
           "type": "boolean",
           "default": true,
           "description": "Publish the live design session (VM service URI, mode, selected widget, unsaved files) in .dart_tool/flutter_designer/session.json so AI agents using the Flutter Designer MCP tools know what you are pointing at."
+        },
+        "flutterDesigner.autoPubGet": {
+          "type": "boolean",
+          "default": true,
+          "description": "When pubspec.yaml changes and its packages are not resolved yet, run `flutter pub get` automatically so the designer can analyze new dependencies (widgets, state management, BuildContext values) right away."
         }
       }
     },
@@ -566,5 +587,6 @@
   "repository": {
     "type": "git",
     "url": "https://github.com/josuemoraisgh/FlutterDesigner.git"
-  }
+  },
+  "license": "BSD-3-Clause"
 }

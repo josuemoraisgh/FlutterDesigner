@@ -111,6 +111,9 @@ class FileNameQualifier implements NameQualifier {
       final Element? existing = lookup.getter;
       if (existing != null && LibraryFamilyResolver.belongsTo(existing, importId)) return className;
       final String uri = families.resolve(importId, _existingImports);
+      // Re-exported by the very library we would import (signals re-exports
+      // signals_flutter, flutter_bloc re-exports provider…).
+      if (existing != null && _exportedBy(uri, className, existing)) return className;
       if (existing == null) {
         final ImportLibraryElementResult result = builder.importLibraryElement(Uri.parse(uri));
         _existingImports.add(uri);
@@ -134,6 +137,14 @@ class FileNameQualifier implements NameQualifier {
       }
       return name;
     });
+  }
+
+  bool _exportedBy(String uri, String name, Element existing) {
+    for (final LibraryImport import in unit.libraryFragment.libraryImports) {
+      final LibraryElement? library = import.importedLibrary;
+      if (library != null && library.uri.toString() == uri && library.exportNamespace.get2(name) == existing) return true;
+    }
+    return false;
   }
 
   String _prefixFor(String uri) {

@@ -32,6 +32,7 @@ class ProjectInfo {
     required this.usesMaterialDesign,
     required this.packages,
     this.sdkConstraint,
+    this.lockedVersions = const <String, String>{},
   });
 
   /// Reads [root]/pubspec.yaml (+ package_config.json when present).
@@ -82,7 +83,25 @@ class ProjectInfo {
       fonts: fonts,
       usesMaterialDesign: flutter is YamlMap && flutter['uses-material-design'] == true,
       packages: _readPackageConfig(projectRoot),
+      lockedVersions: _readLockedVersions(projectRoot),
     );
+  }
+
+  /// `name -> version` resolved in pubspec.lock (empty when absent).
+  static Map<String, String> _readLockedVersions(String root) {
+    final File lock = File(p.join(root, 'pubspec.lock'));
+    if (!lock.existsSync()) return const <String, String>{};
+    try {
+      final Object? yaml = loadYaml(lock.readAsStringSync());
+      final Object? packages = yaml is YamlMap ? yaml['packages'] : null;
+      if (packages is! YamlMap) return const <String, String>{};
+      return <String, String>{
+        for (final MapEntry<dynamic, dynamic> e in packages.entries)
+          if (e.value is YamlMap && (e.value as YamlMap)['version'] != null) '${e.key}': '${(e.value as YamlMap)['version']}',
+      };
+    } on YamlException {
+      return const <String, String>{};
+    }
   }
 
   final String root;
@@ -96,6 +115,9 @@ class ProjectInfo {
   final List<Map<String, Object?>> fonts;
   final bool usesMaterialDesign;
   final Map<String, PackageLocation> packages;
+
+  /// Versions resolved in pubspec.lock (recipes can target API versions).
+  final Map<String, String> lockedVersions;
 
   /// Packages that ship with or are part of the Flutter SDK families; they are
   /// shown under "Flutter SDK", not under "Packages".

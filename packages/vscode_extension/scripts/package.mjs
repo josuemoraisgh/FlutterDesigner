@@ -33,4 +33,4 @@ console.log('• Building the extension…');
 run('npm', ['run', 'build'], extension);
 
 console.log('• Packaging…');
-run('npx', ['--yes', '@vscode/vsce', 'package', '--skip-license', '--allow-star-activation'], extension);
+run('npx', ['--yes', '@vscode/vsce', 'package', '--allow-star-activation'], extension);

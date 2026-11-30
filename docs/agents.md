@@ -25,7 +25,7 @@ dart run designer_code_engine mcp --project <raiz-do-app>
 
 | Ferramenta | O que faz |
 |---|---|
-| `project` | Ponto de partida: dependências, state management detectado, operações, sessão ao vivo |
+| `project` | Ponto de partida: o que o designer aprendeu de cada dependência (widgets, como o estado é registrado e lido, o que reconstrói), operações, sessão ao vivo |
 | `selection` | O widget que o usuário selecionou no app ("este botão", "aqui"), já descrito |
 | `outline` | Árvore de widgets de um arquivo, com o alvo `{line, column}` de cada um |
 | `describe_widget` | Propriedades tipadas (valor atual, editor, default, docs), eventos e slots |

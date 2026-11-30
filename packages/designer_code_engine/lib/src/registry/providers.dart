@@ -95,22 +95,32 @@ class PackageWidgetProvider implements WidgetProvider {
     return result;
   }
 
-  /// Autodiscovers designable widgets exported by [package].
+  /// Autodiscovers the designable widgets of [package]: every public
+  /// library at the root of its `lib/` (`package:x/x.dart`, and siblings such
+  /// as `signals_flutter.dart`), imported through the main one when possible.
   Future<List<WidgetDefinition>> discover(String package, {int limit = 400}) async {
-    final String uri = 'package:$package/$package.dart';
-    final SomeLibraryElementResult result = await workspace.query(
-      p.join(project.root, 'lib'),
-      (AnalysisSession session) => session.getLibraryByUri(uri),
-    );
-    if (result is! LibraryElementResult) return const <WidgetDefinition>[];
-    final List<WidgetDefinition> definitions = <WidgetDefinition>[];
-    final Map<String, Element> exported = result.element.exportNamespace.definedNames2;
-    final List<String> names = exported.keys.toList()..sort();
-    for (final String name in names) {
-      final Element element = exported[name]!;
-      if (element is! InterfaceElement || !AnalyzerWidgetDiscovery.isDesignable(element)) continue;
-      definitions.add(
-        AnalyzerWidgetDiscovery.toDefinition(
+    final PackageLocation? location = project.packages[package];
+    if (location == null) return const <WidgetDefinition>[];
+    final Directory lib = Directory(location.libRoot);
+    if (!lib.existsSync()) return const <WidgetDefinition>[];
+    final String main = 'package:$package/$package.dart';
+    final List<String> uris = <String>[
+      for (final FileSystemEntity f in lib.listSync())
+        if (f is File && f.path.endsWith('.dart')) 'package:$package/${p.basename(f.path)}',
+    ]..sort((String a, String b) => a == main ? -1 : (b == main ? 1 : a.compareTo(b)));
+    final Map<String, WidgetDefinition> definitions = <String, WidgetDefinition>{};
+    for (final String uri in uris) {
+      final SomeLibraryElementResult result = await workspace.query(
+        p.join(project.root, 'lib'),
+        (AnalysisSession session) => session.getLibraryByUri(uri),
+      );
+      if (result is! LibraryElementResult) continue;
+      final Map<String, Element> exported = result.element.exportNamespace.definedNames2;
+      final List<String> names = exported.keys.toList()..sort();
+      for (final String name in names) {
+        final Element element = exported[name]!;
+        if (definitions.containsKey(name) || element is! InterfaceElement || !AnalyzerWidgetDiscovery.isDesignable(element)) continue;
+        definitions[name] = AnalyzerWidgetDiscovery.toDefinition(
           element,
           id: 'package:$package:$name',
           category: package,
@@ -118,11 +128,11 @@ class PackageWidgetProvider implements WidgetProvider {
           source: WidgetSource.package,
           importId: uri,
           package: package,
-        ),
-      );
-      if (definitions.length >= limit) break;
+        );
+        if (definitions.length >= limit) return definitions.values.toList();
+      }
     }
-    return definitions;
+    return definitions.values.toList();
   }
 }
 

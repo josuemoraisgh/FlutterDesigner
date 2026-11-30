@@ -2,8 +2,10 @@ import 'dart:io';
 
 import 'package:path/path.dart' as p;
 
-import '../binding/state_adapters.dart';
+import '../binding/recipes/recipe_catalog.dart';
+import '../binding/recipes/state_recipe.dart';
 import '../engine.dart';
+import '../project/package_profiles.dart';
 import '../engine_exception.dart';
 import 'agent_workspace.dart';
 import 'mcp_server.dart';
@@ -95,8 +97,9 @@ class ProjectTool extends McpTool<AgentWorkspace> {
   String get title => 'Project overview';
   @override
   String get description =>
-      'Start here. The Flutter project: name, dependencies, state-management approaches detected, available edit '
-      'operations, Flutter version, and whether an app is running in a design session (with what the user selected).';
+      'Start here. The Flutter project: name, dependencies and what the designer learned from each one by itself '
+      '(widgets, how state is registered/read, what rebuilds), edit operations, Flutter version, and whether an app is '
+      'running in a design session (with what the user selected).';
   @override
   Map<String, Object?> get inputSchema => _object(const <String, Object?>{});
 
@@ -110,7 +113,11 @@ class ProjectTool extends McpTool<AgentWorkspace> {
       'root': context.projectRoot,
       'flutterVersion': _flutterVersion(context.sdkPath),
       'dependencies': info['dependencies'],
-      'stateManagement': <String>[for (final StateManagementAdapter a in StateManagementAdapters.standard(engine.project)) a.id],
+      'packages': <Map<String, Object?>>[
+        for (final Map<String, Object?> profile in await engine.packageProfiles())
+          <String, Object?>{'name': profile['name'], 'direct': profile['direct'], 'learned': PackageProfiles.summary(profile)},
+      ],
+      'recipes': <String>[for (final StateRecipe r in RecipeCatalog.load(engine.project).recipes) r.id],
       'operations': engine.info()['operations'],
       'liveSession': snapshot == null
           ? null

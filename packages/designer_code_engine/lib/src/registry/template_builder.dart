@@ -83,6 +83,11 @@ abstract final class TemplateBuilder {
     return ('@{$className|$importId}$ctor(${arguments.join(', ')})', inputs);
   }
 
+  static bool _acceptsPlaceholder(InterfaceType type) {
+    const ClassRef statelessWidget = ClassRef('package:flutter/src/widgets/framework.dart', 'StatelessWidget');
+    return FlutterTypes.isExactly(type, FlutterTypes.widget) || FlutterTypes.isExactly(type, statelessWidget);
+  }
+
   /// A literal that is valid for [type], or null when none is safe.
   static String? designTimeDefault(DartType type, String parameterName) {
     if (FlutterTypes.isNullable(type)) return 'null';
@@ -98,7 +103,9 @@ abstract final class TemplateBuilder {
       return first == null ? null : '@{${e.name}|${e.library.uri}}.$first';
     }
     if (FlutterTypes.isExactly(type, FlutterTypes.color)) return '@{Color|flutter:widgets}(0xFF9E9E9E)';
-    if (FlutterTypes.isWidget(type) && !FlutterTypes.isSubtypeOf(type, FlutterTypes.preferredSizeWidget)) {
+    // Placeholder only where a Placeholder fits (Widget, StatelessWidget):
+    // not for StatefulWidget, PreferredSizeWidget or a specific class.
+    if (type is InterfaceType && _acceptsPlaceholder(type)) {
       return '@{Placeholder|flutter:widgets}()';
     }
     if (type is FunctionType) {

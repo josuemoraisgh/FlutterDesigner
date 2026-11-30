@@ -22,12 +22,22 @@ class WidgetRegistry {
   final Map<String, List<WidgetDefinition>> _discoveredPackages = <String, List<WidgetDefinition>>{};
   bool _loaded = false;
 
-  /// Reloads every provider (call after files or pubspec change).
+  /// Reloads every provider (call after files or pubspec change). Widgets
+  /// of every resolved dependency are discovered automatically (once per
+  /// registry, i.e. per pubspec/package_config state).
   Future<void> refresh() async {
     _byId.clear();
     for (final WidgetProvider provider in _providers) {
       for (final WidgetDefinition d in await provider.definitions()) {
         _byId[d.id] = d;
+      }
+    }
+    final PackageWidgetProvider? provider = packages;
+    final ProjectInfo? info = project;
+    if (provider != null && info != null) {
+      for (final String package in info.thirdPartyDependencies) {
+        if (!info.packages.containsKey(package)) continue;
+        _discoveredPackages[package] ??= await provider.discover(package);
       }
     }
     for (final List<WidgetDefinition> list in _discoveredPackages.values) {

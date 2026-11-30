@@ -4,6 +4,7 @@ import { CodeEngine } from './core/engine/codeEngine';
 import { TreeNode } from './core/runtime/protocol';
 import { createLogger, VsCodeInteraction } from './vscode/adapters';
 import { registerAgentSupport } from './vscode/agents';
+import { DependenciesView, DependencyService } from './vscode/dependencies';
 import { registerCommands } from './vscode/commands';
 import { findProjectRoot } from './vscode/environment';
 import { DesignLauncher } from './vscode/launcher';
@@ -25,6 +26,7 @@ export interface FlutterDesignerApi {
   sessions: SessionManager;
   palette: PaletteProvider;
   tree: WidgetTreeProvider;
+  dependencies: DependencyService;
 }
 
 export function activate(context: vscode.ExtensionContext): FlutterDesignerApi {
@@ -66,6 +68,10 @@ export function activate(context: vscode.ExtensionContext): FlutterDesignerApi {
     if (picked) await session.insertIntoSelected(picked.id, slot);
   });
 
+  // Keep the designer aligned with the pubspec: pub get when needed, then
+  // re-analysis of every dependency (palette, state, reactivity).
+  const dependencies = new DependencyService(sessions, logger);
+  const dependenciesView = new DependenciesView(dependencies);
   const treeView = vscode.window.createTreeView<TreeNode>('flutterDesigner.widgetTree', {
     treeDataProvider: tree,
     dragAndDropController: tree,
@@ -87,6 +93,10 @@ export function activate(context: vscode.ExtensionContext): FlutterDesignerApi {
     tree.attachView(treeView),
     vscode.window.registerTreeDataProvider('flutterDesigner.session', status),
     vscode.window.registerTreeDataProvider('flutterDesigner.assets', assets),
+    dependencies,
+    dependenciesView,
+    vscode.window.registerTreeDataProvider('flutterDesigner.dependencies', dependenciesView),
+    vscode.commands.registerCommand('flutterDesigner.refreshDependencies', () => dependenciesView.refresh()),
     vscode.commands.registerCommand('flutterDesigner.showTheme', async () => {
       const session = sessions.session;
       if (!session) return void vscode.window.showWarningMessage('Start a design session first.');
@@ -152,7 +162,7 @@ export function activate(context: vscode.ExtensionContext): FlutterDesignerApi {
   context.subscriptions.push(watcher);
 
   logger.info('Flutter Designer activated.');
-  return { sessions, palette, tree };
+  return { sessions, palette, tree, dependencies };
 }
 
 export function deactivate(): void {

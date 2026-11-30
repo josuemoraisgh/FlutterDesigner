@@ -102,6 +102,7 @@ processadas em ordem. Erros: `error.data = {code, message, data?}`.
 | `generatePreviews` | — | `{path, count, ids, dropped, problems}` (gera e valida `palette_previews.dart`) |
 | `routes` | — | `{routes: [{kind: named\|goRouter, path, name?, file, line}], usesGoRouter}` |
 | `bindings` | `file, content?, target, name, path?` | `{type, candidates: [{id, expression, label, group, type, reactive, conversion?, note?, wrapsWith?}]}` |
+| `packages` | — | `{packages: [{name, version, direct, widgetCount, widgets, state: {lookups, keys, wrappers, registered}, accessors, recipes}]}` — o que foi deduzido de cada dependência |
 | `eventActions` | `file, content?, target` | `{adapters, actions: [{id, label, group, code, arguments: [{name, type}]}]}` |
 | `projectInfo` | — | pubspec, assets, fontes, dependências |
 | `generateEntrypoint` | `target?` | `{path, relativePath, runtimeDependencyPresent}` |

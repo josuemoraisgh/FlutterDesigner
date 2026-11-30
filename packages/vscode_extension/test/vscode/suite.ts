@@ -5,6 +5,7 @@
  * hot reload (DAP) → undo — on the example app.
  */
 import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
@@ -186,5 +187,31 @@ export async function run(): Promise<void> {
     log('✅ basic mode integration passed');
   } finally {
     await vscode.debug.stopDebugging();
+  }
+
+  // A dependency added to the pubspec is resolved and analyzed with no user
+  // action: pub get (if nobody else ran it), engine re-analysis, profile.
+  const pubspecPath = path.join(app, 'pubspec.yaml');
+  const lockPath = path.join(app, 'pubspec.lock');
+  const originalPubspec = fs.readFileSync(pubspecPath, 'utf8');
+  const originalLock = fs.readFileSync(lockPath, 'utf8');
+  try {
+    await api.dependencies.sync(app, false); // what opening the Dependencies view does
+    assert.ok(api.dependencies.profilesOf(app), 'initial dependency profiles');
+    assert.ok(!api.dependencies.profilesOf(app)!.some((p) => p.name === 'provider'), 'provider is not a dependency yet');
+    log('adding provider to pubspec.yaml (no command)…');
+    fs.writeFileSync(pubspecPath, originalPubspec.replace(/^dependencies:\r?\n/m, (m) => `${m}  provider: ^6.1.5\n`));
+    await until('provider resolved and analyzed', () => !!api.dependencies.profilesOf(app)?.some((p) => p.name === 'provider'), 300000);
+    const provider = api.dependencies.profilesOf(app)!.find((p) => p.name === 'provider')!;
+    assert.ok(provider.state.lookups.some((l) => l.startsWith('context.watch<T>()')), JSON.stringify(provider.state));
+    assert.ok(fs.readFileSync(path.join(app, '.dart_tool', 'package_config.json'), 'utf8').includes('"name": "provider"'), 'pub get ran');
+    log(`✅ dependency pipeline: provider ${provider.version} learned (${provider.state.lookups.join(', ')})`);
+  } finally {
+    fs.writeFileSync(pubspecPath, originalPubspec);
+    fs.writeFileSync(lockPath, originalLock);
+    await new Promise<void>((resolve) => {
+      const child = spawn('flutter', ['pub', 'get'], { cwd: app, shell: true, windowsHide: true });
+      child.on('exit', () => resolve());
+    });
   }
 }

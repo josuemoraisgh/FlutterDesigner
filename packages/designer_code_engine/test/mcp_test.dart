@@ -48,11 +48,12 @@ class _ContadorState extends State<Contador> {
       final File target = File(p.join(temp.path, file))..createSync(recursive: true);
       target.writeAsStringSync(File(p.join(fixture, file)).readAsStringSync());
     }
-    for (final String dir in <String>['lib/state', 'lib/widgets']) {
-      for (final FileSystemEntity f in Directory(p.join(fixture, dir)).listSync()) {
-        if (f is File) File(p.join(temp.path, dir, p.basename(f.path)))..createSync(recursive: true)..writeAsStringSync(f.readAsStringSync());
-      }
+    for (final FileSystemEntity f in Directory(p.join(fixture, 'lib')).listSync(recursive: true)) {
+      if (f is! File) continue;
+      final String relative = p.relative(f.path, from: fixture);
+      File(p.join(temp.path, relative))..createSync(recursive: true)..writeAsStringSync(f.readAsStringSync());
     }
+    File(p.join(temp.path, 'flutter_designer.yaml')).writeAsStringSync(File(p.join(fixture, 'flutter_designer.yaml')).readAsStringSync());
     File(p.join(temp.path, 'lib', 'contador.dart'))
       ..createSync(recursive: true)
       ..writeAsStringSync(screen);
@@ -144,7 +145,15 @@ class _ContadorState extends State<Contador> {
   group('tools without a running app', () {
     test('project: dependencies, state management, operations; no live session', () async {
       final Map<String, Object?> project = data(await tool('project'));
-      expect(project['stateManagement'], containsAll(<String>['setState', 'provider', 'bloc', 'riverpod']));
+      final Map<String, String> learned = <String, String>{
+        for (final Object? p in project['packages']! as List<Object?>) (p! as Map)['name']! as String: (p as Map)['learned']! as String,
+      };
+      expect(learned['provider'], contains('context.watch<T>() (reactive)'));
+      expect(learned['provider'], contains('app registers AuthService, CartModel'));
+      expect(learned['flutter_mobx'], contains('rebuilds with Observer'));
+      expect(learned['get_it'], contains('GetIt.I.get<T>()'));
+      expect(learned['flutter_modular'], contains('inject<T>()'));
+      expect(learned['flutter_riverpod'], contains('WidgetRef.watch(ProviderListenable) (reactive)'));
       expect(project['operations'], containsAll(<String>['setProperty', 'bindProperty', 'insertWidget']));
       expect(project['liveSession'], isNull);
     });

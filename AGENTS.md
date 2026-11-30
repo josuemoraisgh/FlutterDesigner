@@ -24,6 +24,11 @@ Para usar o designer **a partir de** um agente (MCP), veja [docs/agents.md](docs
 * Toda operação de edição passa pela transação: planejar → validar → reparar `const` → formatar.
   Testes de engine usam o matcher `has()`, que ignora quebras de linha.
 * Documente decisões novas em `docs/adr/` e atualize `docs/protocol.md` ao mudar APIs.
+* Limitações: [docs/limitations.md](docs/limitations.md) é a lista única. Ao descobrir uma, registre
+  com novo ID; ao resolver, marque 🟢 com data, commit e como (nunca apague).
+* Nenhuma tecnologia (provider, bloc…) entra no código do motor: deduza pela forma das APIs
+  ([ADR 0012](docs/adr/0012-dependency-inference.md)) e teste com os pacotes reais do projeto de teste,
+  incluindo o que **não** pode aparecer.
 * Flutter mínimo: **3.50**. O Material mora em `material_ui` e `ChangeNotifier` em `package:listen`;
   compare classes com `ClassRef` (`movable` / `inPackage`), nunca só pelo nome.
 
@@ -35,4 +40,7 @@ Para usar o designer **a partir de** um agente (MCP), veja [docs/agents.md](docs
 * Se um E2E cair no meio, o `cadastro_app.exe` pode ficar aberto: encerre o processo antes de rodar de
   novo (LNK1168).
 * Heredocs longos com aspas misturadas falham no bash daqui: escreva scripts num arquivo.
-* Analyzer frio leva ~20 s na primeira resolução; aqueça o motor antes de medir tempo.
+* Analyzer frio leva ~20 s na primeira resolução; aqueça o motor antes de medir tempo. O
+  `dart_test.yaml` do motor triplica o tempo limite dos testes por isso.
+* No bash daqui, barras invertidas em heredocs são consumidas: para trechos com regex, escreva o script
+  de correção com a ferramenta de arquivo e use strings cruas (`r"""…"""`) no Python.

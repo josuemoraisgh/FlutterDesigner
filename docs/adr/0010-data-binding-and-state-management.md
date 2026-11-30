@@ -1,6 +1,6 @@
 # ADR 0010 — Data binding e state management sem anotações
 
-**Status:** aceito
+**Status:** aceito; a parte de adaptadores por tecnologia foi substituída pelo [ADR 0012](0012-dependency-inference.md)
 
 ## Contexto
 O §20 pede alternar uma propriedade entre literal, expressão e *binding*. O §31/§32 pede ações de

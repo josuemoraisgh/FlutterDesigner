@@ -1,0 +1,3 @@
+# Suites resolve a real Flutter project with ten state-management packages;
+# a cold analyzer needs more than the default 30 s on the first requests.
+timeout: 3x
