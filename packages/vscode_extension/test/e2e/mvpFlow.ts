@@ -296,6 +296,51 @@ async function main(): Promise<void> {
     assert.equal(await session.undo(), true);
     assert.equal(fs.readFileSync(screen, 'utf8'), original);
 
+    step('Phase 3: emulate a phone viewport (dark, text ×1.3) on the live app');
+    const fieldBefore = (await details(findNode('TextField')!)).size!;
+    await session.setViewport({ width: 360, height: 800, brightness: 'dark', textScale: 1.3 });
+    const fieldPhone = (await details(findNode('TextField')!)).size!;
+    console.log(`  TextField logical width ${fieldBefore[0]} → ${fieldPhone[0]} (360 − 2×16 padding)`);
+    assert.equal(fieldPhone[0], 328);
+    const scaledButton = (await details(findNode('ElevatedButton')!)).rect!;
+    const viaPointer = waitForEvent(session.onDidChangeSelection, (s) => s?.node.type === 'ElevatedButton', 15000, 'scaled selection');
+    await runtime.simulatePointer('tap', scaledButton[0] + 3, scaledButton[1] + scaledButton[3] - 3);
+    await viaPointer;
+    console.log('  selection under the scaled viewport ✔');
+    await session.setViewport(null);
+    assert.equal((await details(findNode('TextField')!)).size![0], fieldBefore[0], 'real window restored');
+
+    step('Phase 3: theme inspector reads the live ThemeData');
+    const theme = await runtime.getTheme();
+    assert.ok(theme && theme.useMaterial3 === true && typeof theme.colorScheme.primary === 'number', 'theme snapshot');
+    console.log(`  Material 3, primary ${(theme.colorScheme.primary >>> 0).toString(16)}, bodyMedium ${theme.textTheme.bodyMedium.size}px`);
+
+    step('Phase 3: multi-selection edits two widgets in one transaction');
+    const boxes = flatten(session.tree!.roots).filter((n) => n.type === 'SizedBox');
+    await session.select({ id: boxes[0].id });
+    await waitForEvent(session.onDidChangeSelection, (s) => s?.node.id === boxes[0].id && !!s.description, 15000, 'primary');
+    const multi = waitForEvent(session.onDidChangeSelection, (s) => (s?.additional.length ?? 0) === 1 && !!s?.common, 15000, 'multi');
+    await session.toggleInSelection({ id: boxes[1].id });
+    const multiState = (await multi)!;
+    assert.ok(multiState.common!.includes('height'), 'shared property');
+    assert.equal((await session.setProperty('height', { kind: 'literal', value: 20 })).status, 'applied');
+    const multiEdited = fs.readFileSync(screen, 'utf8');
+    assert.equal((multiEdited.match(/SizedBox\(height: 20\)/g) ?? []).length, 2, 'both widgets edited');
+    assert.equal(await session.undo(), true, 'one undo step');
+    assert.equal(fs.readFileSync(screen, 'utf8'), original);
+
+    step('Phase 3: event action "Show SnackBar" (replacing the handler after confirmation)');
+    await session.select({ id: findNode('ElevatedButton')!.id });
+    await waitForEvent(session.onDidChangeSelection, (s) => s?.node.type === 'ElevatedButton' && (s?.additional.length ?? 0) === 0 && !!s.description, 15000, 'button');
+    assert.equal((await session.setEventAction('onPressed', { kind: 'snackbar', message: 'Salvo!' })).status, 'applied');
+    const compact = fs.readFileSync(screen, 'utf8').replace(/\s+/g, '').replace(/,\)/g, ')');
+    assert.ok(
+      compact.includes("onPressed:()=>ScaffoldMessenger.of(context).showSnackBar(constSnackBar(content:Text('Salvo!')))"),
+      'idiomatic SnackBar code',
+    );
+    assert.equal(await session.undo(), true);
+    assert.equal(fs.readFileSync(screen, 'utf8'), original);
+
     step('Back to RUN mode: the same button works normally');
     await session.setMode('run');
     const b2: NodeDetails = await details(findNode('ElevatedButton')!);

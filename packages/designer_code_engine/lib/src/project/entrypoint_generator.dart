@@ -46,6 +46,7 @@ Future<void> main(List<String> args) async {
     projectRoots: const <String>['$rootUri'],
     previews: previews.designerPreviews,
     previewHost: previews.designerPreviewHost,
+    themeSnapshot: previews.designerThemeSnapshot,
   );
   final Function entry = app.main;
   if (entry is Function(List<String>)) {

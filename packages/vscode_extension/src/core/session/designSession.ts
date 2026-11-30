@@ -14,6 +14,7 @@ import {
   NodeDetails,
   NodeRef,
   SourceLocation,
+  ViewportConfig,
 } from '../runtime/protocol';
 import { NodeTarget, RuntimeClient } from '../runtime/runtimeClient';
 import { DocumentStore, UserInteraction } from './ports';
@@ -34,6 +35,10 @@ export interface SelectionState {
   path: string;
   description?: WidgetDescription;
   error?: string;
+  /** Multi-selection (besides [node]). */
+  additional: NodeRef[];
+  /** Property/event names shared by every selected widget (multi-selection). */
+  common?: string[];
 }
 
 export interface EditOptions {
@@ -78,6 +83,8 @@ export class DesignSession implements Disposable {
   private readonly editEmitter = new Emitter<{ label: string; path: string }>();
   private readonly busyEmitter = new Emitter<boolean>();
   private readonly restartEmitter = new Emitter<void>();
+  private readonly viewportEmitter = new Emitter<ViewportConfig | null>();
+  readonly onDidChangeViewport = this.viewportEmitter.event;
 
   readonly onDidChangeMode = this.modeEmitter.event;
   readonly onDidChangeSelection = this.selectionEmitter.event;
@@ -119,7 +126,7 @@ export class DesignSession implements Disposable {
   async start(): Promise<void> {
     const { runtime } = this.deps;
     this.disposables.push(
-      runtime.onSelectionChanged((e) => void this.handleSelection(e.node)),
+      runtime.onSelectionChanged((e) => void this.handleSelection(e.node, e.additional ?? [])),
       runtime.onModeChanged((e) => this.setLocalMode(e.mode)),
       runtime.onTreeChanged(() => this.scheduleTreeRefresh()),
       runtime.onReassembled(() => this.scheduleTreeRefresh()),
@@ -150,6 +157,7 @@ export class DesignSession implements Disposable {
     try {
       await this.connectRuntime();
       if (mode !== this._mode) await this.setMode(mode);
+      if (this._viewport) await this.deps.runtime.setViewport(this._viewport);
       if (previous) await this.deps.runtime.select({ ...previous, occurrence: this._selection?.node.occurrence ?? 0 });
       this.restartEmitter.fire();
     } catch (error) {
@@ -217,7 +225,7 @@ export class DesignSession implements Disposable {
     if (this._selection) await this.handleSelection(this._selection.node);
   }
 
-  private async handleSelection(node: NodeDetails | null): Promise<void> {
+  private async handleSelection(node: NodeDetails | null, additional: NodeRef[] = []): Promise<void> {
     const token = ++this.selectionToken;
     if (!node || !node.location) {
       this._selection = undefined;
@@ -225,7 +233,7 @@ export class DesignSession implements Disposable {
       return;
     }
     const path = locationToPath(node.location);
-    const state: SelectionState = { node, path };
+    const state: SelectionState = { node, path, additional: additional.filter((n) => n.location) };
     try {
       const content = await this.deps.documents.read(path);
       state.description = await this.deps.engine.describeWidget(path, content, {
@@ -236,9 +244,33 @@ export class DesignSession implements Disposable {
       state.error = describeError(error);
       this.deps.logger.warn(`Could not describe ${node.type}: ${state.error}`);
     }
+    if (state.description && state.additional.length) {
+      state.common = await this.commonMembers(state.description, state.additional);
+    }
     if (token !== this.selectionToken) return; // A newer selection won.
     this._selection = state;
     this.selectionEmitter.fire(state);
+  }
+
+  /** Names of properties/events every selected widget has (same type). */
+  private async commonMembers(primary: WidgetDescription, others: NodeRef[]): Promise<string[]> {
+    const signature = (d: WidgetDescription) =>
+      new Set([...d.properties, ...d.events].map((p) => `${p.name}:${p.type}`));
+    let common = signature(primary);
+    for (const other of others) {
+      try {
+        const path = locationToPath(other.location!);
+        const d = await this.deps.engine.describeWidget(path, await this.deps.documents.read(path), {
+          line: other.location!.line,
+          column: other.location!.column,
+        });
+        const sig = signature(d);
+        common = new Set([...common].filter((s) => sig.has(s)));
+      } catch {
+        return [];
+      }
+    }
+    return [...common].map((s) => s.substring(0, s.indexOf(':')));
   }
 
   private selectionAnchor(): AnchorRef | undefined {
@@ -267,6 +299,7 @@ export class DesignSession implements Disposable {
     opts: { overwriteExpression?: boolean; path?: string[] } = {},
   ): Promise<EditOutcome> {
     const s = this.requireSelection();
+    if (s.additional.length) return this.setPropertyOnAll(name, value, opts);
     const target = this.targetOf(s.node);
     const path = opts.path ?? [];
     return this.applyEdit(
@@ -275,6 +308,57 @@ export class DesignSession implements Disposable {
       { target, name, path, value, overwriteExpression: opts.overwriteExpression },
       { coalesceKey: `${s.path}:${target.line}:${target.column}:${[...path, name].join('.')}` },
     );
+  }
+
+  /** Multi-selection: one transaction (and undo step) per source file. */
+  private async setPropertyOnAll(
+    name: string,
+    value: Record<string, unknown>,
+    opts: { overwriteExpression?: boolean; path?: string[] },
+  ): Promise<EditOutcome> {
+    const s = this.requireSelection();
+    const byFile = new Map<string, { line: number; column: number }[]>();
+    for (const node of [s.node, ...s.additional]) {
+      const file = locationToPath(node.location!);
+      byFile.set(file, [...(byFile.get(file) ?? []), this.targetOf(node)]);
+    }
+    let last: EditOutcome = { status: 'skipped', reason: 'No change' };
+    for (const [file, targets] of byFile) {
+      last = await this.applyEdit(file, 'setPropertyMany', {
+        targets,
+        name,
+        path: opts.path ?? [],
+        value,
+        overwriteExpression: opts.overwriteExpression,
+      });
+      if (last.status === 'failed') return last;
+    }
+    return last;
+  }
+
+  /** Adds/removes a widget from the multi-selection. */
+  async toggleInSelection(target: NodeTarget): Promise<void> {
+    await this.deps.runtime.select(target, { additive: true });
+  }
+
+  /** Common event actions (navigate/snackbar/dialog/pop) as plain Dart. */
+  setEventAction(event: string, action: Record<string, unknown>): Promise<EditOutcome> {
+    const s = this.requireSelection();
+    return this.applyEdit(s.path, 'setEventAction', { target: this.targetOf(s.node), name: event, action });
+  }
+
+  private _viewport: ViewportConfig | null = null;
+
+  get viewport(): ViewportConfig | null {
+    return this._viewport;
+  }
+
+  /** Emulates a device in the running app (null: the real window). */
+  async setViewport(config: ViewportConfig | null): Promise<void> {
+    await this.deps.runtime.setViewport(config);
+    this._viewport = config;
+    this.viewportEmitter.fire(config);
+    await this.refreshTree();
   }
 
   removeProperty(name: string, path: string[] = []): Promise<EditOutcome> {

@@ -29,5 +29,9 @@ o harness E2E faz retry automático). Se persistir: `flutter clean`.
 * O `.vsix` (`npm run package`) inclui o engine AOT e uma cópia do runtime; ao habilitar um projeto, a
   dependência `path:` aponta para essa cópia (muda a cada versão da extensão) até o runtime ser publicado.
 * A extensão é publicada sem licença definida (`--skip-license`): escolha a licença do projeto.
-* Multi-seleção, temas, viewport, estados, preview isolado, design-time data, navegação e state management:
-  fases 2–3 (arquitetura preparada, não implementados).
+* Brilho escuro no viewport só muda o visual de apps que definem `darkTheme` (com `ThemeMode.system`);
+  o inspetor de tema é somente leitura; alternar M2/M3 ao vivo não é possível sem alterar o código.
+* "Navigate to…" gera `Navigator.push`; go_router/rotas nomeadas ainda não são detectados.
+* Multi-seleção: só propriedades de primeiro nível comuns a todos; eventos/estrutura agem no primário.
+* Estados de widget, design-time data além de `@Preview`, state management e animações: não implementados
+  (arquitetura preparada).

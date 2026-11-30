@@ -23,6 +23,7 @@ export 'src/interaction/hit_tester.dart' show DesignHitTester;
 export 'src/interaction/keyboard.dart' show DesignerKeyCommand, DesignerKeymap;
 export 'src/overlay/design_surface.dart' show DesignerSurface, PointerPassthroughPolicy, RenderDesignInput;
 export 'src/overlay/overlay_painter.dart' show DesignOverlayPainter, DesignOverlayTheme;
+export 'src/overlay/viewport.dart';
 export 'src/preview_registry.dart';
 export 'src/protocol.dart';
 export 'src/service/event_sink.dart';

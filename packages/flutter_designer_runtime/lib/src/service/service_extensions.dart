@@ -10,6 +10,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import '../designer_controller.dart';
+import '../overlay/viewport.dart';
 import '../protocol.dart';
 import '../tree/source_location.dart';
 
@@ -101,7 +102,9 @@ class DesignerServiceExtensions {
       ..register(DesignerMethods.cancelPlacement, _cancelPlacement)
       ..register(DesignerMethods.simulatePointer, _simulatePointer)
       ..register(DesignerMethods.screenshot, _screenshot)
-      ..register(DesignerMethods.renderPreview, _renderPreview);
+      ..register(DesignerMethods.renderPreview, _renderPreview)
+      ..register(DesignerMethods.setViewport, _setViewport)
+      ..register(DesignerMethods.getTheme, (_) => <String, Object?>{'theme': controller.themeSnapshot()});
   }
 
   Map<String, Object?> _handshake(Map<String, String> params) {
@@ -152,6 +155,7 @@ class DesignerServiceExtensions {
       'mode': controller.mode.name,
       'selection': selected == null ? null : controller.describe(selected),
       'placement': controller.placement?.token,
+      'viewport': controller.viewport.value?.toJson(),
     };
   }
 
@@ -188,7 +192,7 @@ class DesignerServiceExtensions {
 
   Map<String, Object?> _select(Map<String, String> params) {
     final Element? element = _resolveNode(params);
-    controller.select(element, SelectionReason.ide);
+    controller.select(element, SelectionReason.ide, additive: params['additive'] == 'true');
     final Element? selected = controller.selected;
     return <String, Object?>{'node': selected == null ? null : controller.describe(selected)};
   }
@@ -229,6 +233,14 @@ class DesignerServiceExtensions {
       maxSize: double.tryParse(params['maxSize'] ?? '') ?? 320,
     );
     return shot ?? const <String, Object?>{'png': null};
+  }
+
+  /// `setViewport {width?, height?, devicePixelRatio?, textScale?, brightness?}`
+  /// — no parameters restores the real window.
+  Future<Map<String, Object?>> _setViewport(Map<String, String> params) async {
+    controller.setViewport(ViewportConfig.fromParams(params));
+    await SchedulerBinding.instance.endOfFrame;
+    return _state();
   }
 
   Future<Map<String, Object?>> _renderPreview(Map<String, String> params) async {

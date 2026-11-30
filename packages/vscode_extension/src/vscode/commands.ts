@@ -2,13 +2,63 @@ import * as vscode from 'vscode';
 import { WidgetDefinitionInfo } from '../core/engine/codeEngine';
 import { waitForEvent } from '../core/events';
 import { Logger, describeError } from '../core/logger';
-import { TreeNode } from '../core/runtime/protocol';
+import { TreeNode, ViewportConfig } from '../core/runtime/protocol';
 import { DesignSession, EditOutcome, pathToFileUri } from '../core/session/designSession';
 import { findProjectRoot } from './environment';
 import { DesignLauncher } from './launcher';
 import { SessionManager } from './sessionManager';
 import { PaletteProvider, definitionOf } from './views/paletteView';
 import { PropertiesViewProvider } from './views/propertiesView';
+
+const VIEWPORTS: { label: string; width?: number; height?: number }[] = [
+  { label: 'Window (real size)' },
+  { label: 'Phone — 360 × 800', width: 360, height: 800 },
+  { label: 'Phone — 390 × 844', width: 390, height: 844 },
+  { label: 'Phone — 412 × 915', width: 412, height: 915 },
+  { label: 'Tablet — 768 × 1024', width: 768, height: 1024 },
+  { label: 'Tablet landscape — 1024 × 768', width: 1024, height: 768 },
+  { label: 'Laptop — 1366 × 768', width: 1366, height: 768 },
+  { label: 'Desktop — 1920 × 1080', width: 1920, height: 1080 },
+];
+
+/** Viewport / text scale / brightness picker (live device emulation). */
+async function pickViewport(session: DesignSession): Promise<void> {
+  const current = session.viewport ?? {};
+  type Item = vscode.QuickPickItem & { apply?: () => Promise<void> };
+  const items: Item[] = [
+    { label: 'Size', kind: vscode.QuickPickItemKind.Separator },
+    ...VIEWPORTS.map((v) => ({
+      label: `${current.width === v.width && current.height === v.height ? '$(check) ' : ''}${v.label}`,
+      apply: () => session.setViewport(v.width ? { ...current, width: v.width, height: v.height } : withoutSize(current)),
+    })),
+    {
+      label: 'Custom size…',
+      apply: async () => {
+        const raw = await vscode.window.showInputBox({ prompt: 'Logical size (width x height)', value: `${current.width ?? 400}x${current.height ?? 800}` });
+        const m = raw && /^(\d+)\s*[x×]\s*(\d+)$/.exec(raw.trim());
+        if (m) await session.setViewport({ ...current, width: Number(m[1]), height: Number(m[2]) });
+      },
+    },
+    { label: '$(sync) Rotate', apply: async () => void (current.width && (await session.setViewport({ ...current, width: current.height, height: current.width }))) },
+    { label: 'Text scale', kind: vscode.QuickPickItemKind.Separator },
+    ...[1, 1.3, 1.5, 2].map((t) => ({
+      label: `${(current.textScale ?? 1) === t ? '$(check) ' : ''}Text × ${t}`,
+      apply: () => session.setViewport({ ...current, textScale: t === 1 ? undefined : t }),
+    })),
+    { label: 'Brightness', kind: vscode.QuickPickItemKind.Separator },
+    ...(['system', 'light', 'dark'] as const).map((b) => ({
+      label: `${(current.brightness ?? 'system') === b ? '$(check) ' : ''}${b === 'system' ? 'Platform brightness' : b === 'dark' ? 'Dark' : 'Light'}`,
+      apply: () => session.setViewport({ ...current, brightness: b === 'system' ? undefined : b }),
+    })),
+  ];
+  const picked = await vscode.window.showQuickPick(items, { title: 'Flutter Designer: viewport' });
+  await picked?.apply?.();
+}
+
+function withoutSize(v: ViewportConfig): ViewportConfig | null {
+  const { width: _w, height: _h, ...rest } = v;
+  return Object.values(rest).some((x) => x !== undefined) ? rest : null;
+}
 
 /** Registers every Flutter Designer command (thin: delegates to the session). */
 export function registerCommands(deps: {
@@ -107,6 +157,12 @@ export function registerCommands(deps: {
       if (definition) await session.insertIntoSelected(definition.id);
     }),
     register('flutterDesigner.refreshPalette', () => palette.refresh()),
+    register('flutterDesigner.viewport', () => pickViewport(requireSession())),
+    register('flutterDesigner.rotateViewport', async () => {
+      const s = requireSession();
+      const v = s.viewport;
+      if (v?.width && v.height) await s.setViewport({ ...v, width: v.height, height: v.width });
+    }),
     register('flutterDesigner.copyWidget', (node?: TreeNode) => withTarget(node, async (s) => void (await s.copySelected()))),
     register('flutterDesigner.cutWidget', (node?: TreeNode) => withTarget(node, (s) => s.cutSelected())),
     register('flutterDesigner.pasteWidget', (node?: TreeNode) => withTarget(node, (s) => s.pasteIntoSelection())),

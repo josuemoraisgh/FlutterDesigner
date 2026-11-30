@@ -13,6 +13,7 @@ import 'edits/edit_transaction.dart';
 import 'edits/formatting.dart';
 import 'edits/name_qualifier.dart';
 import 'edits/operations/event_operations.dart';
+import 'edits/operations/phase3_operations.dart';
 import 'edits/operations/property_operations.dart';
 import 'edits/operations/structure_operations.dart';
 import 'edits/operations/wrap_operations.dart';
@@ -68,6 +69,8 @@ class DesignerCodeEngine {
     SetPropertiesOperation(),
     RemovePropertyOperation(),
     CreateEventHandlerOperation(),
+    SetPropertyManyOperation(),
+    SetEventActionOperation(),
     InsertWidgetOperation(),
     DeleteWidgetOperation(),
     MoveWidgetOperation(),

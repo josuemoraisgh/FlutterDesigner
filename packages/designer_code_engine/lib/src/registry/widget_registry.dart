@@ -2,6 +2,7 @@ import 'package:path/path.dart' as p;
 
 import '../engine_exception.dart';
 import '../project/project_info.dart';
+import 'preview_annotation_provider.dart';
 import 'providers.dart';
 import 'sdk_catalog.dart';
 import 'widget_definition.dart';
@@ -124,7 +125,12 @@ class WidgetRegistry {
   /// Registry with the standard providers for [project].
   static WidgetRegistry standard({required ProjectInfo project, required ProjectWidgetProvider projectWidgets, required PackageWidgetProvider packages}) {
     return WidgetRegistry(
-      providers: <WidgetProvider>[const SdkCatalogProvider(), projectWidgets, packages],
+      providers: <WidgetProvider>[
+        const SdkCatalogProvider(),
+        projectWidgets,
+        PreviewAnnotationProvider(workspace: projectWidgets.workspace, project: project),
+        packages,
+      ],
       packages: packages,
       project: project,
     );

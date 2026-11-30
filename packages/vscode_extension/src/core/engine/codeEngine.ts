@@ -150,10 +150,12 @@ export interface EngineLaunch {
 export function resolveEngineLaunch(opts: { configured?: string; extensionPath: string; dartExecutable: string; dartSdk?: string }): EngineLaunch {
   const sdkArgs = opts.dartSdk ? ['--sdk', opts.dartSdk] : [];
   const exeName = process.platform === 'win32' ? 'designer_code_engine.exe' : 'designer_code_engine';
+  // Development (monorepo sources) wins over the bundled AOT binary, which
+  // may be stale; an installed VSIX has no monorepo next to it.
   const candidates = [
     opts.configured,
-    path.join(opts.extensionPath, 'engine', exeName),
     path.join(opts.extensionPath, '..', 'designer_code_engine'),
+    path.join(opts.extensionPath, 'engine', exeName),
   ].filter((c): c is string => !!c);
   for (const candidate of candidates) {
     if (!fs.existsSync(candidate)) continue;

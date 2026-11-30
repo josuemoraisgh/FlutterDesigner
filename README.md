@@ -32,6 +32,10 @@ Validado ponta a ponta contra um app Windows real (Flutter 3.50.1 / Dart 3.14):
 | **Fase 2**: preview real dos itens da paleta (TextField, Card, Chip… com o tema do app) | E2E + runtime |
 | **Fase 2**: copiar/colar entre listas com imports; undo | E2E + engine |
 | **Fase 2**: engine AOT empacotado; retry automático da corrida do build Windows | VS Code |
+| **Fase 3**: viewport de telefone/escuro/texto 1.3× no app vivo (largura lógica 328, seleção sob escala) | E2E + runtime |
+| **Fase 3**: multi-seleção → `setPropertyMany` numa transação (um undo) | E2E + engine |
+| **Fase 3**: ações de evento (Navigate/SnackBar/Dialog/Pop) geradas como Dart | E2E + engine |
+| **Fase 3**: `@Preview` oficial na paleta; inspetor de tema ao vivo | engine + E2E |
 
 Veja [docs/architecture.md](docs/architecture.md), [docs/protocol.md](docs/protocol.md), os [ADRs](docs/adr/) e [limitações conhecidas](docs/known-issues.md).
 

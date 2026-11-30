@@ -164,6 +164,25 @@ conforme o arquivo/projeto (Flutter 3.47+ separou Material/Cupertino em pacotes)
 * **Preview real**: o runtime pinta o widget selecionado (`OffsetLayer.toImage` do repaint boundary do
   app — o app tem seu próprio `RepaintBoundary`, então o overlay não aparece) e o painel mostra a imagem.
 
+## 8.2 Fase 3
+
+* **Viewport/responsividade**: `ViewportFrame` sobrescreve o `MediaQuery` entre a `View` e o app (tamanho
+  lógico, DPR, escala de texto, `platformBrightness`) e encaixa o app com `FittedBox`. O app fica sob uma
+  `GlobalKey`, então trocar de viewport faz *reparenting* sem perder estado; layouts responsivos,
+  `LayoutBuilder` e `ThemeMode.system` reagem ao vivo. Coordenadas de `Stack` usam `globalToLocal`
+  (corretas sob a escala).
+* **Multi-seleção**: Shift+clique (app) ou multi-seleção na árvore; o painel mostra só as propriedades
+  comuns (mesmo nome e tipo) e `setPropertyMany` aplica a todos numa transação por arquivo (um undo).
+* **Ações de evento** (§31/§33): Navigate (`Navigator.push(MaterialPageRoute(...))` para um widget do
+  projeto), SnackBar, Dialog e Pop, gerados como Dart comum, com a aridade do callback respeitada; se o
+  evento já tem código, a substituição exige confirmação.
+* **`@Preview` oficial**: funções anotadas com `package:flutter/widget_previews.dart` viram o grupo
+  "Previews" da paleta, com preview real (galeria de componentes, §76).
+* **Inspetor de tema**: o arquivo gerado expõe `designerThemeSnapshot(context)` (o runtime continua sem
+  depender de Material); o painel "Flutter Theme" mostra ColorScheme, TextTheme, M2/M3 e brilho, ao vivo.
+* Catálogo: flags `const` erradas (mascaradas pelo reparo de const) foram corrigidas e o teste agora
+  exige que nenhum template precise de reparo.
+
 ## 9. Runtime bridge, segurança e release
 
 * Protocolo sobre o VM Service ([ADR 0004](adr/0004-protocol-over-vm-service.md)): nenhuma porta nova;
@@ -213,6 +232,9 @@ entradas da paleta sem tamanho visível (ex.: `Expanded(child: SizedBox())`) nã
 * **Fase 2 (concluída)**: preview real dos itens da paleta, copiar/recortar/colar com imports, Extract
   Widget (refactoring do Analysis Server), fonte de CupertinoIcons, engine AOT empacotado no VSIX
   (`npm run package`).
-* **Fase 3**: temas (light/dark/M2/M3 sem alterar o app), viewport/MediaQuery, estados (WidgetState),
-  preview isolado (Widget Previewer), design-time data, navegação, state management, multi-seleção,
-  plugins com codecs/operações próprios, modo básico via Inspector para apps sem runtime.
+* **Fase 3 (feito)**: viewport/DPR/escala de texto/brilho ao vivo, multi-seleção, ações de evento
+  (navegação, SnackBar, diálogo, pop), galeria `@Preview`, inspetor de tema.
+* **Fase 3 (restante)**: forçar M2/M3 e temas alternativos ao vivo (exige injeção abaixo do
+  `MaterialApp`), estados de widget (WidgetState), design-time data além de `@Preview`, navegação com
+  go_router/rotas nomeadas, adaptadores de state management, animações, plugins com codecs/operações
+  próprios, modo básico via Inspector.

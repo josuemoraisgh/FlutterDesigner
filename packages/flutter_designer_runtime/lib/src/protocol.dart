@@ -48,6 +48,8 @@ abstract final class DesignerMethods {
   static const String simulatePointer = 'simulatePointer';
   static const String screenshot = 'screenshot';
   static const String renderPreview = 'renderPreview';
+  static const String setViewport = 'setViewport';
+  static const String getTheme = 'getTheme';
 
   static const List<String> all = <String>[
     handshake,
@@ -66,6 +68,8 @@ abstract final class DesignerMethods {
     simulatePointer,
     screenshot,
     renderPreview,
+    setViewport,
+    getTheme,
   ];
 }
 
@@ -127,6 +131,7 @@ abstract final class DesignerCapabilities {
   static const String screenshot = 'screenshot';
   static const String stackPositioning = 'stackPositioning';
   static const String palettePreviews = 'palettePreviews';
+  static const String viewport = 'viewport';
 
   static const List<String> all = <String>[
     selection,
@@ -139,5 +144,6 @@ abstract final class DesignerCapabilities {
     screenshot,
     stackPositioning,
     palettePreviews,
+    viewport,
   ];
 }

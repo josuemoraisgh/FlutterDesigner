@@ -92,8 +92,7 @@ class SdkCatalogProvider implements WidgetProvider {
     _w('FractionallySizedBox', category: 'Layout', template: '@{FractionallySizedBox}(widthFactor: 0.5)',
         constCapable: true, wrap: r'@{FractionallySizedBox}(widthFactor: 0.5, child: $child)', slot: 'child'),
     _w('ConstrainedBox', category: 'Layout',
-        template: '@{ConstrainedBox}(constraints: @{BoxConstraints}(maxWidth: 400))', constCapable: true,
-        wrap: r'@{ConstrainedBox}(constraints: const @{BoxConstraints}(maxWidth: 400), child: $child)', slot: 'child'),
+        template: '@{ConstrainedBox}(constraints: @{BoxConstraints}(maxWidth: 400))', wrap: r'@{ConstrainedBox}(constraints: const @{BoxConstraints}(maxWidth: 400), child: $child)', slot: 'child'),
     _w('Card', category: 'Layout', importId: _m, template: '@{Card}(child: @{Padding|flutter:widgets}(padding: @{EdgeInsets|flutter:widgets}.all(16), child: @{Text|flutter:widgets}(\'Card\')))',
         constCapable: true, wrap: r'@{Card}(child: $child)', slot: 'child', icon: 'credit-card'),
     _w('Divider', category: 'Layout', importId: _m, template: '@{Divider}()', constCapable: true, icon: 'dash'),
@@ -157,11 +156,11 @@ class SdkCatalogProvider implements WidgetProvider {
     // ---------------------------------------------------------- Structure
     _w('Scaffold', category: 'Structure', importId: _m,
         template: "@{Scaffold}(appBar: @{AppBar}(title: @{Text|flutter:widgets}('Title')), body: @{Center|flutter:widgets}(child: @{Text|flutter:widgets}('Body')))",
-        constCapable: true, slot: 'body', icon: 'window'),
+        slot: 'body', icon: 'window'),
     _w('AppBar', category: 'Structure', importId: _m, template: "@{AppBar}(title: const @{Text|flutter:widgets}('Title'))",
         slot: 'title', icon: 'layout-panel-off'),
     _w('Drawer', category: 'Structure', importId: _m, template: '@{Drawer}(child: @{ListView|flutter:widgets}(children: []))',
-        constCapable: true, slot: 'child', icon: 'layout-sidebar-left'),
+        slot: 'child', icon: 'layout-sidebar-left'),
     _w('NavigationBar', category: 'Structure', importId: _m,
         template: "@{NavigationBar}(destinations: const [@{NavigationDestination}(icon: @{Icon|flutter:widgets}(@{Icons}.home), label: 'Home'), @{NavigationDestination}(icon: @{Icon|flutter:widgets}(@{Icons}.settings), label: 'Settings')])",
         icon: 'layout-panel'),
@@ -172,8 +171,7 @@ class SdkCatalogProvider implements WidgetProvider {
         wrap: r'@{SafeArea}(child: $child)', slot: 'child', icon: 'shield'),
 
     // ---------------------------------------------------------- Scrolling
-    _w('ListView', category: 'Scrolling', template: '@{ListView}(children: [])', constCapable: true,
-        wrap: r'@{ListView}(children: [$child])', slot: 'children', icon: 'list-unordered'),
+    _w('ListView', category: 'Scrolling', template: '@{ListView}(children: [])', wrap: r'@{ListView}(children: [$child])', slot: 'children', icon: 'list-unordered'),
     _w('ListView', id: 'sdk:ListView.builder', constructor: 'builder', category: 'Scrolling',
         template: "@{ListView}.builder(itemCount: 10, itemBuilder: (context, index) => @{ListTile|flutter:material}(title: @{Text}('Item \$index')))",
         icon: 'list-unordered'),
@@ -202,7 +200,7 @@ class SdkCatalogProvider implements WidgetProvider {
     _w('Builder', category: 'Interaction', template: '@{Builder}(builder: (context) => const @{SizedBox}())',
         wrap: r'@{Builder}(builder: (context) => $child)', icon: 'tools'),
     _w('Semantics', category: 'Interaction', template: "@{Semantics}(label: 'Label', child: @{SizedBox}())",
-        constCapable: true, wrap: r"@{Semantics}(label: 'Label', child: $child)", slot: 'child', icon: 'accessibility'),
+        wrap: r"@{Semantics}(label: 'Label', child: $child)", slot: 'child', icon: 'accessibility'),
 
     // ----------------------------------------------------------- Cupertino
     _w('CupertinoButton', category: 'Cupertino', importId: _c,

@@ -30,7 +30,7 @@ feature-detection por versões futuras.
 | `getState` | — | `{mode, selection, placement}` |
 | `getTree` | — | `{fingerprint, nodeCount, roots: TreeNode[]}` |
 | `getNode` | `id` ou `file,line,column[,occurrence]` | `NodeDetails` |
-| `select` | idem | `{node}` |
+| `select` | idem + `additive?` (multi-seleção) | `{node}` |
 | `selectRelative` | `direction: parent\|firstChild\|nextSibling\|previousSibling` | `{node}` |
 | `clearSelection` | — | `{node:null}` |
 | `highlight` | alvo ou nada | `{highlighted}` |
@@ -39,6 +39,8 @@ feature-detection por versões futuras.
 | `simulatePointer` | `kind: tap\|hover\|drag, x, y[, toX, toY]` | estado (automação/E2E) |
 | `screenshot` | alvo, `maxSize?` | `{png (base64), width, height, logicalSize}` — o widget como o Flutter o pintou, sem o overlay |
 | `renderPreview` | `id` (definição da paleta), `maxSize?` | `{png\|null, …}` — renderização real, fora da tela, com tema/localização do app |
+| `setViewport` | `width?, height?, devicePixelRatio?, textScale?, brightness?: light\|dark` (vazio = janela real) | estado (com `viewport`) |
+| `getTheme` | — | `{theme: {useMaterial3, brightness, colorScheme{role: argb}, textTheme{role: {size, weight, family, height}}}\|null}` |
 
 `TreeNode = {id, type, location:{file,line,column}, occurrence, label?, children}`.
 `NodeDetails` acrescenta `instances, widget, renderObject, size, constraints, rect, ancestors, childCount`.
@@ -49,7 +51,7 @@ feature-detection por versões futuras.
 |---|---|
 | `ready` | versões |
 | `modeChanged` | `{mode, reason}` (`ide`, `leaseExpired`) |
-| `selectionChanged` | `{reason: pointer\|keyboard\|ide\|reload, node}` |
+| `selectionChanged` | `{reason: pointer\|keyboard\|ide\|reload, node, additional: NodeRef[]}` |
 | `treeChanged` | `{fingerprint}` |
 | `dropRequested` | `{token, label, target: DropTargetRef}` |
 | `moveRequested` | `{node: NodeRef, target: DropTargetRef, withinStack?}` |
@@ -93,6 +95,8 @@ processadas em ordem. Erros: `error.data = {code, message, data?}`.
 | `setProperty` | `target, name, value, path?, overwriteExpression?` |
 | `setProperties` | `target, values: [{name, path?, value}], overwriteExpression?` (uma transação) |
 | `removeProperty` | `target, name, path?` |
+| `setPropertyMany` | `targets: [{line,column}], name, path?, value` (multi-seleção, uma transação) |
+| `setEventAction` | `target, name, action: {kind: navigate\|snackbar\|dialog\|pop, widget?, message?, title?}, strategy?` |
 | `createEventHandler` | `target, name, methodName?` (cria método tipado ou extrai a closure existente) |
 | `insertWidget` | `parent, slot?, before?, after?, index?, widget:{definitionId}\|{source}, arguments?, strategy?, positioned?:{left,top}, imports?:[{uri,prefix?}]` |
 | `deleteWidget` | `target` |

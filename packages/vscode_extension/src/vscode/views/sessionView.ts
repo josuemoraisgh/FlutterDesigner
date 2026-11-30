@@ -15,6 +15,7 @@ export class SessionStatus implements vscode.TreeDataProvider<Row>, vscode.Dispo
   private readonly changed = new vscode.EventEmitter<Row | undefined>();
   readonly onDidChangeTreeData = this.changed.event;
   private readonly statusItem = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 100);
+  private readonly viewportItem = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 99);
   private state: ConnectionState = { kind: 'idle' };
   private session: DesignSession | undefined;
   private busy = false;
@@ -41,6 +42,7 @@ export class SessionStatus implements vscode.TreeDataProvider<Row>, vscode.Dispo
           this.render();
         }),
         session.history.onDidChange(() => this.updateHistoryContext()),
+        session.onDidChangeViewport(() => this.render()),
       );
     }
     this.updateHistoryContext();
@@ -60,8 +62,14 @@ export class SessionStatus implements vscode.TreeDataProvider<Row>, vscode.Dispo
       this.statusItem.tooltip = `Flutter Designer: ${mode.toUpperCase()} mode — click to switch (Ctrl+Alt+D)`;
       this.statusItem.backgroundColor = mode === 'design' ? new vscode.ThemeColor('statusBarItem.warningBackground') : undefined;
       this.statusItem.show();
+      const v = this.session?.viewport;
+      this.viewportItem.text = `$(device-mobile) ${v?.width ? `${v.width}×${v.height}` : 'Window'}${v?.brightness === 'dark' ? ' ☾' : ''}${v?.textScale && v.textScale !== 1 ? ` A×${v.textScale}` : ''}`;
+      this.viewportItem.tooltip = 'Flutter Designer: emulated viewport (size, rotation, text scale, brightness)';
+      this.viewportItem.command = 'flutterDesigner.viewport';
+      this.viewportItem.show();
     } else {
       this.statusItem.hide();
+      this.viewportItem.hide();
     }
     this.changed.fire(undefined);
   }
@@ -99,6 +107,7 @@ export class SessionStatus implements vscode.TreeDataProvider<Row>, vscode.Dispo
 
   dispose(): void {
     this.statusItem.dispose();
+    this.viewportItem.dispose();
     for (const d of this.sessionDisposables) d.dispose();
   }
 }

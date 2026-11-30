@@ -26,6 +26,8 @@ export const Methods = {
   simulatePointer: 'simulatePointer',
   screenshot: 'screenshot',
   renderPreview: 'renderPreview',
+  setViewport: 'setViewport',
+  getTheme: 'getTheme',
 } as const;
 
 export const Events = {
@@ -107,6 +109,17 @@ export interface DropTargetRef {
 export interface SelectionChangedEvent {
   reason: 'pointer' | 'keyboard' | 'ide' | 'reload';
   node: NodeDetails | null;
+  /** Multi-selection (Shift+click), besides [node]. */
+  additional?: NodeRef[];
+}
+
+/** Emulated device; all fields optional (absent = real window value). */
+export interface ViewportConfig {
+  width?: number;
+  height?: number;
+  devicePixelRatio?: number;
+  textScale?: number;
+  brightness?: 'light' | 'dark';
 }
 
 export interface DropRequestedEvent {

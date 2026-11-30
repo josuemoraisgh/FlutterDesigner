@@ -309,6 +309,7 @@ Column(
         'widget': <String, Object?>{'definitionId': w['id']},
       });
       if (result['status'] != 'ok') failures.add('${w['id']}: $result');
+      if (result['constRepaired'] == true) failures.add('${w['id']}: constCapable flag is wrong (needed const repair)');
     }
     expect(failures, isEmpty);
   });

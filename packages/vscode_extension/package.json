@@ -238,6 +238,24 @@
         "title": "Refresh Palette Previews",
         "category": "Flutter Designer",
         "icon": "$(refresh)"
+      },
+      {
+        "command": "flutterDesigner.viewport",
+        "title": "Viewport, Text Scale & Brightness…",
+        "category": "Flutter Designer",
+        "icon": "$(device-mobile)"
+      },
+      {
+        "command": "flutterDesigner.rotateViewport",
+        "title": "Rotate Viewport",
+        "category": "Flutter Designer",
+        "icon": "$(sync)"
+      },
+      {
+        "command": "flutterDesigner.showTheme",
+        "title": "Show App Theme",
+        "category": "Flutter Designer",
+        "icon": "$(symbol-color)"
       }
     ],
     "menus": {
@@ -286,6 +304,16 @@
           "command": "flutterDesigner.refreshPalettePreviews",
           "when": "view == flutterDesigner.palette && flutterDesigner.connected",
           "group": "1_previews"
+        },
+        {
+          "command": "flutterDesigner.viewport",
+          "when": "view == flutterDesigner.widgetTree && flutterDesigner.connected",
+          "group": "navigation@6"
+        },
+        {
+          "command": "flutterDesigner.showTheme",
+          "when": "view == flutterDesigner.widgetTree && flutterDesigner.connected",
+          "group": "navigation@7"
         }
       ],
       "view/item/context": [

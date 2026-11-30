@@ -18,6 +18,7 @@ import {
   PROTOCOL_VERSION,
   Screenshot,
   SelectionChangedEvent,
+  ViewportConfig,
   SourceLocation,
   isCompatible,
 } from './protocol';
@@ -258,9 +259,22 @@ export class RuntimeClient implements Disposable {
     return this.invoke(Methods.getNode, target as Record<string, unknown>);
   }
 
-  async select(target: NodeTarget): Promise<NodeDetails | null> {
-    const result = await this.invoke<{ node: NodeDetails | null }>(Methods.select, target as Record<string, unknown>);
+  async select(target: NodeTarget, opts: { additive?: boolean } = {}): Promise<NodeDetails | null> {
+    const result = await this.invoke<{ node: NodeDetails | null }>(Methods.select, {
+      ...(target as Record<string, unknown>),
+      additive: opts.additive ? 'true' : undefined,
+    });
     return result.node;
+  }
+
+  /** The app's ThemeData snapshot (null when the app has no Material theme). */
+  async getTheme(): Promise<Record<string, any> | null> {
+    return (await this.invoke<{ theme: Record<string, any> | null }>(Methods.getTheme)).theme;
+  }
+
+  /** Emulates a device in the running app (null restores the real window). */
+  setViewport(config: ViewportConfig | null): Promise<unknown> {
+    return this.invoke(Methods.setViewport, (config ?? {}) as Record<string, unknown>);
   }
 
   async selectRelative(direction: 'parent' | 'firstChild' | 'nextSibling' | 'previousSibling'): Promise<NodeDetails | null> {

@@ -465,6 +465,7 @@ function eventRow(e: Json): HTMLElement {
     v.kind === 'methodRef' || v.kind === 'closure'
       ? el('button', { className: 'icon', title: v.kind === 'methodRef' ? `Go to ${v.method}` : 'Go to closure', onclick: () => send({ type: 'goToHandler', event: e.name, offset: v.offset }) }, '↗')
       : null,
+    el('button', { className: 'icon', title: 'Choose an action (navigate, snackbar, dialog…)', onclick: () => send({ type: 'eventAction', event: e.name }) }, '⚡'),
     v.kind === 'null' || v.kind === 'closure'
       ? el(
           'button',
@@ -547,6 +548,12 @@ function render(): void {
   );
   if (state.error) root.append(el('div', { className: 'error' }, state.error));
   if (!d) return;
+  const common: Set<string> | null = state.additional?.length ? new Set(state.common ?? []) : null;
+  if (common) {
+    root.append(
+      el('div', { className: 'warning' }, `${state.additional.length + 1} widgets selected — editing applies to all (only shared properties are shown).`),
+    );
+  }
   for (const limitation of d.limitations ?? []) root.append(el('div', { className: 'warning' }, limitation));
   if (d.node.documentation) root.append(el('div', { className: 'doc' }, d.node.documentation));
   root.append(
@@ -568,6 +575,7 @@ function render(): void {
   const byCategory = new Map<string, Json[]>();
   for (const p of d.properties as Json[]) {
     if (!matchesFilter(p)) continue;
+    if (common && !common.has(p.name)) continue;
     const list = byCategory.get(p.category) ?? [];
     list.push(p);
     byCategory.set(p.category, list);

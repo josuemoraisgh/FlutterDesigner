@@ -23,7 +23,10 @@ import 'tree/source_location.dart';
 /// This class is also the composition root of the runtime: it wires concrete
 /// implementations (VM-service event sink and registrar) into the controller.
 class DesignerBinding extends WidgetsFlutterBinding implements PointerPassthroughPolicy {
-  DesignerBinding._(List<String> projectRoots, this._previews, this._previewHost) : _scope = ProjectScope(projectRoots);
+  DesignerBinding._(List<String> projectRoots, this._previews, this._previewHost, this._themeSnapshot)
+    : _scope = ProjectScope(projectRoots);
+
+  final Map<String, Object?> Function(BuildContext context)? _themeSnapshot;
 
   final Map<String, Widget Function()> _previews;
   final Widget Function(Widget child)? _previewHost;
@@ -32,7 +35,7 @@ class DesignerBinding extends WidgetsFlutterBinding implements PointerPassthroug
   late final DesignerController controller = DesignerController(
     tree: DesignTree(registry: NodeRegistry(), scope: _scope),
     events: const VmServiceEventSink(),
-    previews: PreviewRegistry(_previews, host: _previewHost),
+    previews: PreviewRegistry(_previews, host: _previewHost, themeSnapshot: _themeSnapshot),
   );
 
   bool _dispatchingSignal = false;
@@ -54,6 +57,7 @@ class DesignerBinding extends WidgetsFlutterBinding implements PointerPassthroug
     List<String> projectRoots = const <String>[],
     Map<String, Widget Function()> previews = const <String, Widget Function()>{},
     Widget Function(Widget child)? previewHost,
+    Map<String, Object?> Function(BuildContext context)? themeSnapshot,
   }) {
     if (!kDebugMode) return WidgetsFlutterBinding.ensureInitialized();
     try {
@@ -68,7 +72,7 @@ class DesignerBinding extends WidgetsFlutterBinding implements PointerPassthroug
     } on FlutterError {
       // No binding yet: install ours.
     }
-    return DesignerBinding._(projectRoots, previews, previewHost);
+    return DesignerBinding._(projectRoots, previews, previewHost, themeSnapshot);
   }
 
   @override

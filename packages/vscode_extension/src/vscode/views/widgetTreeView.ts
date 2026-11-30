@@ -27,10 +27,17 @@ export class WidgetTreeProvider implements vscode.TreeDataProvider<TreeNode>, vs
 
   attachView(view: vscode.TreeView<TreeNode>): vscode.Disposable {
     this.view = view;
-    return view.onDidChangeSelection((e) => {
+    return view.onDidChangeSelection(async (e) => {
       if (this.revealing || !this.session) return;
-      const node = e.selection[0];
-      if (node) void this.session.select({ id: node.id }).catch((err) => this.logger.warn(describeError(err)));
+      const [primary, ...others] = e.selection;
+      if (!primary) return;
+      try {
+        await this.session.select({ id: primary.id });
+        // Multi-select in the tree mirrors Shift+click in the app.
+        for (const other of others) await this.session.toggleInSelection({ id: other.id });
+      } catch (err) {
+        this.logger.warn(describeError(err));
+      }
     });
   }
 

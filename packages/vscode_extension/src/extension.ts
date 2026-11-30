@@ -10,6 +10,7 @@ import { registerLaunchDiagnostics } from './vscode/launchDiagnostics';
 import { SessionManager } from './vscode/sessionManager';
 import { PaletteProvider } from './vscode/views/paletteView';
 import { AssetsProvider } from './vscode/views/assetsView';
+import { ThemePanel } from './vscode/views/themePanel';
 import { PropertiesViewProvider } from './vscode/views/propertiesView';
 import { SessionStatus } from './vscode/views/sessionView';
 import { WidgetTreeProvider } from './vscode/views/widgetTreeView';
@@ -50,6 +51,7 @@ export function activate(context: vscode.ExtensionContext): FlutterDesignerApi {
   };
   const palette = new PaletteProvider(engineForWorkspace, logger, palettePreview);
   const assets = new AssetsProvider(engineForWorkspace, logger);
+  const themePanel = new ThemePanel(logger);
   const tree = new WidgetTreeProvider(logger);
   const status = new SessionStatus();
   properties = new PropertiesViewProvider(context.extensionUri, logger, async (slot) => {
@@ -67,6 +69,7 @@ export function activate(context: vscode.ExtensionContext): FlutterDesignerApi {
     treeDataProvider: tree,
     dragAndDropController: tree,
     showCollapseAll: true,
+    canSelectMany: true,
   });
   const paletteView = vscode.window.createTreeView('flutterDesigner.palette', {
     treeDataProvider: palette,
@@ -83,6 +86,11 @@ export function activate(context: vscode.ExtensionContext): FlutterDesignerApi {
     tree.attachView(treeView),
     vscode.window.registerTreeDataProvider('flutterDesigner.session', status),
     vscode.window.registerTreeDataProvider('flutterDesigner.assets', assets),
+    vscode.commands.registerCommand('flutterDesigner.showTheme', async () => {
+      const session = sessions.session;
+      if (!session) return void vscode.window.showWarningMessage('Start a design session first.');
+      await themePanel.show(session);
+    }),
     vscode.commands.registerCommand('flutterDesigner.refreshPalettePreviews', async () => {
       const session = sessions.session;
       if (!session) return;

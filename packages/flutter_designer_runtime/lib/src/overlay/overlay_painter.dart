@@ -63,6 +63,11 @@ class DesignOverlayPainter {
       }
     }
 
+    for (final Element extra in controller.additionalSelection) {
+      final Rect? rect = ElementGeometry.globalRectOf(extra);
+      if (rect != null) _stroke(canvas, toLocal(rect), theme.selection.withValues(alpha: 0.7), 1.5);
+    }
+
     if (selected != null) {
       final Element? parent = controller.tree.designParentOf(selected);
       final Rect? parentRect = parent == null ? null : ElementGeometry.globalRectOf(parent);

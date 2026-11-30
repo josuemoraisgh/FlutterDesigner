@@ -19,6 +19,7 @@ type FromWebview =
   | { type: 'goToHandler'; event: string; offset?: number }
   | { type: 'requestIcons'; className: 'Icons' | 'CupertinoIcons' }
   | { type: 'requestAssets' }
+  | { type: 'eventAction'; event: string }
   | { type: 'command'; command: string };
 
 /**
@@ -189,6 +190,9 @@ export class PropertiesViewProvider implements vscode.WebviewViewProvider {
           });
           break;
         }
+        case 'eventAction':
+          await this.pickEventAction(session, message.event);
+          break;
         case 'requestAssets': {
           const info = await session.engine.projectInfo();
           const root: string = info.root;
@@ -208,6 +212,47 @@ export class PropertiesViewProvider implements vscode.WebviewViewProvider {
       this.logger.warn(describeError(error));
       void vscode.window.showErrorMessage(describeError(error));
     }
+  }
+
+  /** "Select Action" for an event: generates plain Flutter code (§31/§33). */
+  private async pickEventAction(session: DesignSession, event: string): Promise<void> {
+    const choice = await vscode.window.showQuickPick(
+      [
+        { label: '$(arrow-right) Navigate to…', id: 'navigate', description: 'Navigator.push(MaterialPageRoute(…))' },
+        { label: '$(comment) Show SnackBar', id: 'snackbar', description: 'ScaffoldMessenger.showSnackBar' },
+        { label: '$(window) Show dialog', id: 'dialog', description: 'showDialog(AlertDialog)' },
+        { label: '$(arrow-left) Go back', id: 'pop', description: 'Navigator.pop()' },
+        { label: '$(symbol-method) Create handler method', id: 'method', description: 'void _onX() {}' },
+      ],
+      { title: `${event}: choose an action` },
+    );
+    if (!choice) return;
+    if (choice.id === 'method') {
+      await session.createEventHandler(event);
+      return;
+    }
+    const action: Record<string, unknown> = { kind: choice.id };
+    if (choice.id === 'navigate') {
+      const { widgets } = await session.engine.palette();
+      const screens = widgets.filter((w) => w.group === 'Project' && w.requiredInputs.length === 0);
+      const target = await vscode.window.showQuickPick(
+        screens.map((w) => ({ label: w.displayName, description: w.category, id: w.id })),
+        { title: 'Navigate to which widget?' },
+      );
+      if (!target) return;
+      action.widget = target.id;
+    }
+    if (choice.id === 'snackbar' || choice.id === 'dialog') {
+      if (choice.id === 'dialog') {
+        const title = await vscode.window.showInputBox({ prompt: 'Dialog title', value: 'Confirmar' });
+        if (title === undefined) return;
+        action.title = title;
+      }
+      const message = await vscode.window.showInputBox({ prompt: 'Message', value: choice.id === 'snackbar' ? 'Salvo!' : 'Deseja continuar?' });
+      if (message === undefined) return;
+      action.message = message;
+    }
+    await session.setEventAction(event, action);
   }
 
   private async openAtOffset(offset?: number): Promise<void> {

@@ -207,8 +207,15 @@ class DropTargetResolver {
       indicator: layout.ordered
           ? _indicator(containerRect, axis, after == null ? null : _rectOf(children, after), before == null ? null : _rectOf(children, before))
           : Rect.fromCenter(center: position, width: 12, height: 12),
-      position: layout.ordered ? null : position - containerRect.topLeft,
+      position: layout.ordered ? null : _local(container, position, containerRect),
     );
+  }
+
+  /// [global] in [container]'s local logical coordinates (honors transforms
+  /// such as the viewport's FittedBox scale).
+  static Offset _local(Element container, Offset global, Rect fallbackRect) {
+    final RenderObject? ro = container.findRenderObject();
+    return ro is RenderBox && ro.hasSize ? ro.globalToLocal(global) : global - fallbackRect.topLeft;
   }
 
   static Rect _rectOf(List<(Element, Rect)> children, Element element) =>

@@ -3,6 +3,7 @@ import 'package:flutter/widgets.dart';
 
 import '../designer_controller.dart';
 import 'overlay_painter.dart';
+import 'viewport.dart';
 
 /// Decides whether a pointer event currently being dispatched may bypass the
 /// design layer (scroll wheel / trackpad signals keep scrolling the app).
@@ -39,7 +40,10 @@ class DesignerSurface extends StatelessWidget {
         children: <Widget>[
           // The app gets its own layer so screenshots never include the
           // designer overlay (and overlay repaints never repaint the app).
-          KeyedSubtree(key: controller.appKey, child: RepaintBoundary(child: child)),
+          ViewportFrame(
+            viewport: controller.viewport,
+            child: KeyedSubtree(key: controller.appKey, child: RepaintBoundary(child: child)),
+          ),
           _DesignInputLayer(controller: controller, passthrough: passthrough, painter: painter),
           // Offscreen host for palette previews: laid out and painted (so it
           // can be captured) but far outside the visible area.
