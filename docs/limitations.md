@@ -12,7 +12,7 @@ decidir, rodada a rodada, o que atacar.
 **Legenda:** 🔴 aberta · 🟡 parcial · 🟢 resolvida · ⚪ por decisão (comportamento intencional;
 registrado para revisão).
 
-Estado da base: branch `feature/app-context` (30/11/2026), sobre o commit `8a3def6` (release v0.2.0).
+Estado da base: commit `ea2b9ea` (01/12/2026, release v0.3.0).
 
 ## Resumo
 
@@ -296,7 +296,7 @@ valor sem essas marcas continuam em expressão (`fx`).
 
 ## Integração com ferramentas oficiais
 
-### L-044 — Inspector, Widget Preview e Sidebar fora do designer · 🟡 30/11/2026 (branch `feature/app-context`)
+### L-044 — Inspector, Widget Preview e Sidebar fora do designer · 🟡 30/11/2026 (commit `ea2b9ea`)
 Decidido: composição ([ADR 0013](adr/0013-official-tools-by-composition.md)). Plano e spike:
 [plans/official-tools-integration.md](plans/official-tools-integration.md).
 
@@ -339,7 +339,7 @@ Flutter web dentro da webview).
 
 ## Component Designer
 
-### L-045 — Sem "Application Context" · 🟢 30/11/2026 (branch `feature/app-context`)
+### L-045 — Sem "Application Context" · 🟢 30/11/2026 (commit `ea2b9ea`)
 Era: o host só oferecia Material, Cupertino e Minimal, e as dependências da árvore exigiam
 `wrappers:`.
 
@@ -370,7 +370,7 @@ ainda não existem.
 ### L-049 — Diagnóstico de dependências parcial · 🟡
 Reconhece os lookups deduzidos dos pacotes, `X.of(context)` de classes fora do SDK (InheritedWidgets
 do projeto, escopos de pacotes) e `dependOnInheritedWidgetOfExactType<T>()`. Isso entrou em
-30/11/2026, na branch `feature/app-context`. Ainda olha só a própria classe e o seu `State`: não segue
+30/11/2026, no commit `ea2b9ea`. Ainda olha só a própria classe e o seu `State`: não segue
 widgets auxiliares de outros arquivos.
 
 ### L-050 — `@Preview` parcial · 🔴
