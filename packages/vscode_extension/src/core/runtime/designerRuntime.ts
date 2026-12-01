@@ -22,7 +22,9 @@ export type RuntimeKind =
   /** flutter_designer_runtime: full design surface (overlay, drop, viewport…). */
   | 'designer'
   /** Plain debug app: Flutter Inspector extensions only (basic mode). */
-  | 'inspector';
+  | 'inspector'
+  /** No app: the source code itself (properties follow the editor cursor). */
+  | 'source';
 
 /**
  * What the design session needs from the running app (Dependency
@@ -63,6 +65,8 @@ export interface DesignerRuntime extends Disposable {
   renderPreview(id: string, maxSize?: number): Promise<Screenshot & { available?: boolean }>;
   setViewport(config: ViewportConfig | null): Promise<unknown>;
   getTheme(): Promise<Record<string, any> | null>;
+  /** Announce designer selections to the Flutter Inspector (while it is shown). */
+  setInspectorSync(announce: boolean): Promise<unknown>;
   simulatePointer(kind: 'tap' | 'hover' | 'drag', x: number, y: number, to?: { x: number; y: number }): Promise<unknown>;
 }
 

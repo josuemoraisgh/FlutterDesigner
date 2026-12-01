@@ -4,6 +4,7 @@ import {
   ComponentInfo,
   ComponentLaunchMode,
   ComponentRequirementInfo,
+  HostEnvironmentId,
   declarationLine,
   describeRequirements,
   isRunnable,
@@ -25,6 +26,9 @@ const MODES: { mode: ComponentLaunchMode; command: string; title: string; toolti
   { mode: 'design', command: 'flutterDesigner.designComponent', title: '✎ Design', tooltip: 'Run this widget alone and open it in DESIGN mode' },
   { mode: 'debug', command: 'flutterDesigner.debugComponent', title: '🐞 Debug', tooltip: 'Run this widget alone with the debugger in front' },
 ];
+
+/** Writes official @Preview variations (Flutter's Widget Preview shows them). */
+const PREVIEW_LENS = { command: 'flutterDesigner.addComponentPreview', title: '⊕ @Preview', tooltip: 'Add an official @Preview (light/dark, sizes, text scale) for Flutter’s Widget Preview' };
 
 /** `▶ Preview  ✎ Design  🐞 Debug` above every component class (§14). */
 export class ComponentLensProvider implements vscode.CodeLensProvider {
@@ -68,6 +72,9 @@ export class ComponentLensProvider implements vscode.CodeLensProvider {
             arguments: [{ file: document.uri.fsPath, name: component.name }],
           }),
         );
+      }
+      if (component.kind !== 'preview') {
+        lenses.push(new vscode.CodeLens(range, { ...PREVIEW_LENS, arguments: [{ file: document.uri.fsPath, name: component.name }] }));
       }
     }
     return lenses;
@@ -133,6 +140,27 @@ export function registerComponentCommands(
     vscode.commands.registerCommand('flutterDesigner.previewComponent', (t?: { file: string; name: string }) => run('preview', t)),
     vscode.commands.registerCommand('flutterDesigner.designComponent', (t?: { file: string; name: string }) => run('design', t)),
     vscode.commands.registerCommand('flutterDesigner.debugComponent', (t?: { file: string; name: string }) => run('debug', t)),
+    vscode.commands.registerCommand('flutterDesigner.runComponentInEnvironment', async () => {
+      try {
+        const c = await pick('Flutter Designer: run a component in an environment');
+        if (!c) return;
+        const env = await vscode.window.showQuickPick(
+          [
+            { label: 'auto', description: "deduced: the app's context when the component reads dependencies, else its design system" },
+            { label: 'app', description: "Application Context: your app's main() runs; the component is shown over its navigator" },
+            { label: 'material', description: 'MaterialApp + Scaffold' },
+            { label: 'cupertino', description: 'CupertinoApp + CupertinoPageScaffold' },
+            { label: 'minimal', description: 'WidgetsApp only' },
+          ],
+          { title: `${c.name}: environment` },
+        );
+        if (!env) return;
+        const host = await launcher.startComponentSession({ file: c.file, name: c.name, environment: env.label as HostEnvironmentId }, 'design');
+        if (host?.ok) await context.workspaceState.update(RECENTS_KEY, pushRecent(recents(), c.id));
+      } catch (error) {
+        void vscode.window.showErrorMessage(describeError(error));
+      }
+    }),
     vscode.commands.registerCommand('flutterDesigner.runComponentScenario', async () => {
       try {
         const c = await pick('Flutter Designer: run a component scenario');
@@ -173,6 +201,8 @@ export class ComponentErrorPresenter implements vscode.Disposable {
     private readonly sessions: SessionManager,
     private readonly logger: Logger,
     private readonly showLog: () => void,
+    /** Runs the component again in another environment. */
+    private readonly rerun: (file: string, name: string, environment: HostEnvironmentId) => Promise<void>,
   ) {
     this.sessionSubscription = sessions.onDidChangeSession((s) => this.attach(s));
   }
@@ -187,17 +217,20 @@ export class ComponentErrorPresenter implements vscode.Disposable {
     if (this.last && this.last.message === error.message && now - this.last.at < 10000) return;
     this.last = { message: error.message, at: now };
     const launch = this.sessions.debugSession?.configuration.flutterDesignerComponent as
-      | { file?: string; requirements?: ComponentRequirementInfo[] }
+      | { file?: string; environment?: string; mode?: ComponentLaunchMode; requirements?: ComponentRequirementInfo[] }
       | undefined;
     const needs = describeRequirements(error.component, launch?.requirements ?? []);
     this.logger.error(`${error.component} failed: ${error.message}${needs ? `\n${needs}` : ''}${error.stack ? `\n${error.stack}` : ''}`);
     const firstLine = error.message.split('\n').find((l) => l.trim()) ?? error.message;
-    const choice = await vscode.window.showErrorMessage(
-      `${error.component}: ${firstLine}${needs ? ` — ${needs}` : ''}`,
-      'Show Details',
-      'Open Source',
-      'Hot Restart',
-    );
+    // Dependencies missing in an isolated host: the app's own context has them.
+    const offerApp = launch?.file && launch.environment !== 'app';
+    const actions = ['Show Details', 'Open Source', 'Hot Restart', ...(offerApp ? ['Retry in App Context'] : [])];
+    const choice = await vscode.window.showErrorMessage(`${error.component}: ${firstLine}${needs ? ` — ${needs}` : ''}`, ...actions);
+    if (choice === 'Retry in App Context' && launch?.file) {
+      await vscode.debug.stopDebugging(this.sessions.debugSession);
+      await this.rerun(launch.file, error.component, 'app');
+      return;
+    }
     if (choice === 'Show Details') this.showLog();
     if (choice === 'Open Source' && launch?.file) {
       const document = await vscode.workspace.openTextDocument(launch.file);

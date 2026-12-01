@@ -75,6 +75,7 @@ class EngineApi {
         environment: (p['environment'] as String?) ?? 'auto',
         scenario: p['scenario'] as String?,
         constructor: p['constructor'] as String?,
+        target: (p['target'] as String?) ?? 'lib/main.dart',
         arguments: <String, String>{
           if (p['arguments'] != null)
             for (final MapEntry<String, Object?> e in _map(p, 'arguments').entries) e.key: '${e.value}',

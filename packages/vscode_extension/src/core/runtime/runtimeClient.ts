@@ -230,6 +230,8 @@ export class RuntimeClient implements DesignerRuntime {
       if (!isCompatible(result.protocolVersion)) {
         throw new IncompatibleProtocolError(`Runtime protocol ${result.protocolVersion} is incompatible with ${PROTOCOL_VERSION}`);
       }
+      // Feature detection: what this runtime version announces (newer ones add more).
+      for (const capability of result.capabilities ?? []) this._capabilities.add(capability);
       this.startPing();
       return result;
     } catch (error) {
@@ -279,6 +281,11 @@ export class RuntimeClient implements DesignerRuntime {
   }
 
   /** The app's ThemeData snapshot (null when the app has no Material theme). */
+  async setInspectorSync(announce: boolean): Promise<unknown> {
+    if (!this.capabilities.has('inspectorSync')) return null;
+    return this.invoke(Methods.setInspectorSync, { announce });
+  }
+
   async getTheme(): Promise<Record<string, any> | null> {
     return (await this.invoke<{ theme: Record<string, any> | null }>(Methods.getTheme)).theme;
   }

@@ -3,7 +3,9 @@ import 'package:analyzer/dart/ast/visitor.dart';
 import 'package:analyzer/dart/element/element.dart';
 import 'package:analyzer/dart/element/type.dart';
 
+import '../analysis/flutter_types.dart';
 import '../binding/inference/state_apis.dart';
+import '../edits/name_qualifier.dart';
 import '../registry/template_builder.dart';
 
 /// Something a component reads from its surroundings that an isolated host
@@ -80,5 +82,36 @@ class _LookupVisitor extends RecursiveAstVisitor<void> {
       found.putIfAbsent('$handle|${lookup.package}', () => ComponentRequirement(type: handle, via: '${node.target ?? handle}.$name(…)', package: lookup.package));
       return;
     }
+    // `Empresa.of(context)`: a class outside the SDK that must be above the
+    // component (an InheritedWidget of the project, a package's scope).
+    if (name == 'of' && owner is InterfaceElement && element is MethodElement && element.isStatic && _takesContext(element)) {
+      final String? package = _nonSdkPackage(owner.library.uri.toString());
+      if (package != null) {
+        found.putIfAbsent('${owner.name}|$package', () => ComponentRequirement(type: owner.name!, via: '${owner.name}.of(context)', package: package));
+      }
+      return;
+    }
+    // `context.dependOnInheritedWidgetOfExactType<Empresa>()`.
+    if (name == 'dependOnInheritedWidgetOfExactType') {
+      final List<DartType>? args = node.typeArgumentTypes;
+      final DartType? type = args == null || args.length != 1 ? null : args.single;
+      if (type is! InterfaceType) return;
+      final String? package = _nonSdkPackage(type.element.library.uri.toString());
+      if (package != null) {
+        found.putIfAbsent('${type.element.name}|$package', () => ComponentRequirement(type: type.element.name!, via: '$node', package: package));
+      }
+    }
+  }
+
+  static bool _takesContext(MethodElement method) =>
+      method.formalParameters.isNotEmpty && FlutterTypes.isExactly(method.formalParameters.first.type, FlutterTypes.buildContext);
+
+  /// Package of [uri] unless it is the Dart/Flutter SDK (Material and
+  /// Cupertino included): those the host environments always provide.
+  static String? _nonSdkPackage(String uri) {
+    if (uri.startsWith('dart:')) return null;
+    final String family = LibraryFamilyResolver.familyOf(uri);
+    if (family == LibraryFamilyResolver.widgets || family == LibraryFamilyResolver.material || family == LibraryFamilyResolver.cupertino) return null;
+    return RegExp(r'^package:([^/]+)/').firstMatch(uri)?.group(1);
   }
 }

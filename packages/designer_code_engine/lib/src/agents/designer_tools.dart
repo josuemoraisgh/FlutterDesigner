@@ -361,7 +361,11 @@ class ComponentHostTool extends McpTool<AgentWorkspace> {
   Map<String, Object?> get inputSchema => _object(<String, Object?>{
     'file': _file,
     'name': <String, Object?>{'type': 'string', 'description': 'Widget class (or @Preview function) name.'},
-    'environment': <String, Object?>{'type': 'string', 'enum': <String>['auto', 'material', 'cupertino', 'minimal']},
+    'environment': <String, Object?>{
+      'type': 'string',
+      'enum': <String>['auto', 'material', 'cupertino', 'minimal', 'app'],
+      'description': "app = inside the app's own context (its main() runs; the component is pushed over its navigator).",
+    },
     'scenario': <String, Object?>{'type': 'string'},
     'arguments': <String, Object?>{
       'type': 'object',

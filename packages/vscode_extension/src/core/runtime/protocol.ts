@@ -28,6 +28,7 @@ export const Methods = {
   renderPreview: 'renderPreview',
   setViewport: 'setViewport',
   getTheme: 'getTheme',
+  setInspectorSync: 'setInspectorSync',
 } as const;
 
 export const Events = {
@@ -46,6 +47,8 @@ export const Events = {
 export interface SessionInfo {
   kind: 'application' | 'component';
   component?: string;
+  /** Component Session: isolated host, or inside the app's own context. */
+  context?: 'isolated' | 'application';
 }
 
 /** A previewed component threw while building. */
@@ -123,7 +126,8 @@ export interface DropTargetRef {
 }
 
 export interface SelectionChangedEvent {
-  reason: 'pointer' | 'keyboard' | 'ide' | 'reload';
+  /** `inspector`: selected in the Flutter Inspector (DevTools). */
+  reason: 'pointer' | 'keyboard' | 'ide' | 'reload' | 'inspector';
   node: NodeDetails | null;
   /** Multi-selection (Shift+click), besides [node]. */
   additional?: NodeRef[];

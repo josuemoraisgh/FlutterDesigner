@@ -17,9 +17,11 @@ import {
 import { ObservableSession, SessionBridge, SessionSnapshot } from '../../src/core/agents/sessionBridge';
 import { checkFlutterVersion, compareVersions, MINIMUM_FLUTTER_VERSION } from '../../src/core/compat/flutterVersion';
 import { changedProfiles, dependencyState, PackageProfile, profileSummary, pubspecDependencies, resolvedPackages } from '../../src/core/project/dependencySync';
+import { chooseDtd, devToolsPageUrl, DevToolsServer, parseDevToolsStarted } from '../../src/core/devtools/devtools';
 import { Emitter } from '../../src/core/events';
 import { FramedJsonRpcClient, RpcError } from '../../src/core/engine/framedJsonRpc';
 import { EditHistory } from '../../src/core/history/editHistory';
+import { ConsoleLogger } from '../../src/core/logger';
 import { Events, Methods, PROTOCOL_VERSION } from '../../src/core/runtime/protocol';
 import { minimalDiff, positionAt } from '../../src/core/text/textDiff';
 import { VmServiceClient } from '../../src/core/vmService/vmServiceClient';
@@ -243,6 +245,9 @@ test('component designer: host failures, requirements, recents, declarations', (
     path: '',
     relativePath: '',
     runtimeDependencyPresent: true,
+    context: 'isolated' as const,
+    environmentReason: 'requested',
+    page: 'material' as const,
   };
   assert.deepEqual(parseMissing('fonte: Fonte'), { name: 'fonte', type: 'Fonte' });
   assert.deepEqual(parseMissing('onTap: void Function()'), { name: 'onTap', type: 'void Function()' });
@@ -273,4 +278,46 @@ test('component designer: host failures, requirements, recents, declarations', (
   assert.equal(declarationLine(source, 'Nope'), undefined);
   assert.equal(isRunnable('screen'), true);
   assert.equal(isRunnable('infrastructure'), false);
+});
+
+test('DevTools pages: embedded URL, machine output, DTD of the workspace', () => {
+  const url = new URL(
+    devToolsPageUrl({ host: '127.0.0.1', port: 9100 }, { page: 'inspector', vmServiceUri: 'ws://127.0.0.1:5/abc=/ws', dtdUri: 'ws://127.0.0.1:7/x=', theme: 'dark' }),
+  );
+  assert.equal(url.pathname, '/inspector');
+  assert.equal(url.searchParams.get('embedMode'), 'one');
+  assert.equal(url.searchParams.get('ide'), 'VSCode');
+  assert.equal(url.searchParams.get('uri'), 'ws://127.0.0.1:5/abc=/ws');
+  assert.equal(url.searchParams.get('dtdUri'), 'ws://127.0.0.1:7/x=');
+  assert.equal(url.searchParams.get('theme'), 'dark');
+
+  assert.deepEqual(
+    parseDevToolsStarted('Serving DevTools\n{"event":"server.started","method":"server.started","params":{"host":"127.0.0.1","port":62746,"pid":1,"protocolVersion":"1.2.0"}}\n'),
+    { host: '127.0.0.1', port: 62746, protocolVersion: '1.2.0' },
+  );
+  assert.equal(parseDevToolsStarted('{"event":"other"}\nnot json'), undefined);
+
+  const root = path.resolve('C:/work/app');
+  const list = JSON.stringify([
+    { wsUri: 'ws://old', workspaceRoot: path.resolve('C:/work'), epoch: 1 },
+    { wsUri: 'ws://new', workspaceRoot: path.resolve('C:/work'), epoch: 5 },
+    { wsUri: 'ws://other', workspaceRoot: path.resolve('C:/elsewhere'), epoch: 9 },
+  ]);
+  assert.equal(chooseDtd(list, root)?.wsUri, 'ws://new');
+  assert.equal(chooseDtd(list, path.resolve('C:/nowhere')), undefined);
+  assert.equal(chooseDtd('garbage', root), undefined);
+});
+
+test("DevTools server of the user's SDK starts and serves the embeddable Inspector page", async () => {
+  const server = new DevToolsServer('dart', new ConsoleLogger('[devtools]', false));
+  try {
+    const info = await server.start();
+    const response = await fetch(devToolsPageUrl(info, { page: 'inspector', theme: 'dark' }));
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get('x-frame-options'), null, 'embeddable in an iframe');
+    assert.match(await response.text(), /flutter_bootstrap|main\.dart/);
+    assert.deepEqual(await server.start(), info, 'one server per window');
+  } finally {
+    server.dispose();
+  }
 });

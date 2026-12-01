@@ -20,6 +20,7 @@ import 'edits/operations/binding_operations.dart';
 import 'edits/operations/event_operations.dart';
 import 'edits/operations/convert_operation.dart';
 import 'edits/operations/phase3_operations.dart';
+import 'edits/operations/preview_operations.dart';
 import 'edits/operations/property_operations.dart';
 import 'edits/operations/structure_operations.dart';
 import 'edits/operations/wrap_operations.dart';
@@ -41,7 +42,7 @@ import 'values/codecs.dart';
 import 'values/value_codec.dart';
 
 /// Engine version reported in the handshake.
-const String engineVersion = '0.2.0';
+const String engineVersion = '0.3.0';
 
 /// Version of the IDE <-> engine JSON-RPC API.
 const String engineProtocolVersion = '1.0.0';
@@ -88,6 +89,7 @@ class DesignerCodeEngine {
     DuplicateWidgetOperation(),
     WrapWidgetOperation(),
     UnwrapWidgetOperation(),
+    AddPreviewOperation(),
   ];
 
   final AnalysisWorkspace workspace;
@@ -318,6 +320,7 @@ class DesignerCodeEngine {
       scenario: request.scenario,
       arguments: request.arguments,
       constructor: request.constructor,
+      target: request.target,
     ));
     if (host['ok'] != true) return host;
     final Map<String, Object?> previews = await generatePreviews();

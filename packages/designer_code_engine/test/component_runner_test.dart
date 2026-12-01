@@ -109,6 +109,48 @@ void main() {
     ]);
     final Map<String, Object?> plain = await host(testCard, 'TestCard');
     expect(plain['requirements'], isEmpty, reason: 'nothing to diagnose');
+
+    // Project InheritedWidgets read with X.of(context) are diagnosed too; SDK ones (Theme.of) are not.
+    final Map<String, Object?> empresa = await host(samples, 'EmpresaBadge');
+    expect(empresa['requirements'], <Object?>[
+      <String, Object?>{'type': 'Empresa', 'via': 'Empresa.of(context)', 'package': 'sample_app'},
+    ]);
+  });
+
+  test("Application Context (§28): the app's own main() runs and the component is pushed over its navigator", () async {
+    // Automatic: the component reads dependencies and no wrapper provides them.
+    final Map<String, Object?> auto = await host(samples, 'CarrinhoBadge');
+    expect(auto['ok'], isTrue, reason: '$auto');
+    expect(auto['environment'], 'app');
+    expect(auto['context'], 'application');
+    expect(auto['page'], 'material');
+    expect(auto['environmentReason'], contains('CartModel'));
+    final String content = auto['content']! as String;
+    expect(content, contains("import 'package:sample_app/main.dart' as app;"));
+    expect(content, contains('componentPage: designerComponentPage,'));
+    expect(content, contains('final Function entry = app.main;'));
+    expect(content, matches(RegExp(r'designerComponentPage\(\) => p\d\.Scaffold\(body: p\d\.Center\(child: p\d\.CarrinhoBadge\(\)\)\);')));
+    expect(content, isNot(contains('runApp(')), reason: "the app's main() calls runApp");
+    expect(content, isNot(contains('MaterialApp')), reason: 'the app brings its own');
+
+    // Requested explicitly, also for a component without dependencies; screens keep no extra Scaffold.
+    final Map<String, Object?> card = await host(testCard, 'TestCard', environment: 'app');
+    expect(card['ok'], isTrue, reason: '$card');
+    expect(card['environmentReason'], 'requested');
+    final Map<String, Object?> screen = await host(samples, 'PerfilPage', environment: 'app');
+    expect(screen['content'], matches(RegExp(r"designerComponentPage\(\) => p\d\.PerfilPage\(usuario: 'Usuario'\);")));
+
+    // Without the entrypoint: automatic falls back to an isolated host; explicit is an error.
+    final Map<String, Object?> fallback = await generator.generate(
+      ComponentHostRequest(file: samples, name: 'CarrinhoBadge', target: 'lib/nao_existe.dart'),
+      write: false,
+    );
+    expect(fallback['environment'], 'material');
+    expect(fallback['context'], 'isolated');
+    await expectLater(
+      generator.generate(ComponentHostRequest(file: samples, name: 'CarrinhoBadge', environment: 'app', target: 'lib/nao_existe.dart'), write: false),
+      throwsA(isA<EngineException>().having((EngineException e) => e.code, 'code', 'targetNotFound')),
+    );
   });
 
   test('a screen is hosted without an extra Scaffold (§25)', () async {
@@ -138,7 +180,8 @@ void main() {
     expect(material['ok'], isTrue, reason: '$material');
 
     await expectLater(host(testCard, 'TestCard', environment: 'nope'), throwsA(isA<EngineException>()));
-    expect(detected['environments'], <String>['auto', 'material', 'cupertino', 'minimal']);
+    expect(detected['environments'], <String>['auto', 'material', 'cupertino', 'minimal', 'app']);
+    expect(detected['context'], 'isolated');
   });
 
   test('scenarios: yaml designTimeData and @Preview functions (§23/§24/§46)', () async {

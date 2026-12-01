@@ -380,6 +380,11 @@ export class InspectorRuntime implements DesignerRuntime {
     return this.unsupported('Viewport emulation');
   }
 
+  async setInspectorSync(): Promise<unknown> {
+    // Basic mode: the selection already is the Inspector's.
+    return null;
+  }
+
   getTheme(): Promise<Record<string, any> | null> {
     return Promise.resolve(null);
   }

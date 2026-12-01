@@ -5,15 +5,17 @@ import '../values/value_codec.dart';
 
 /// Puts a component into a running Flutter environment (§26/§27): the
 /// widgets above it that `Theme.of`, `Navigator.of`, `MediaQuery.of`,
-/// `Localizations.of`… need. One implementation per environment; new ones
-/// (an application context) are new classes registered in
-/// [HostEnvironments].
+/// `Localizations.of`… need. One implementation per design system; new ones
+/// are new classes registered in [HostEnvironments].
 abstract interface class HostEnvironment {
   /// `material`, `cupertino`, `minimal`.
   String get id;
 
-  /// Root widget expression around [component] (already rendered Dart).
-  /// [screen]: the component is a full page (no extra page scaffold).
+  /// The page around [component] (already rendered Dart): a scaffold and
+  /// centering, or the component itself when it is a full [screen].
+  String page(String component, {required bool screen, required NameQualifier names});
+
+  /// The whole host root: an app widget around [page].
   String root(String component, {required bool screen, required NameQualifier names});
 }
 
@@ -24,12 +26,15 @@ class MaterialEnvironment implements HostEnvironment {
   String get id => 'material';
 
   @override
-  String root(String component, {required bool screen, required NameQualifier names}) {
-    String m(String name) => names.qualify(name, importId: LibraryFamilyResolver.material);
-    String w(String name) => names.qualify(name, importId: LibraryFamilyResolver.widgets);
-    final String home = screen ? component : '${m('Scaffold')}(body: ${w('Center')}(child: $component))';
-    return '${m('MaterialApp')}(debugShowCheckedModeBanner: false, home: $home)';
-  }
+  String page(String component, {required bool screen, required NameQualifier names}) => screen
+      ? component
+      : '${names.qualify('Scaffold', importId: LibraryFamilyResolver.material)}'
+            '(body: ${names.qualify('Center', importId: LibraryFamilyResolver.widgets)}(child: $component))';
+
+  @override
+  String root(String component, {required bool screen, required NameQualifier names}) =>
+      '${names.qualify('MaterialApp', importId: LibraryFamilyResolver.material)}'
+      '(debugShowCheckedModeBanner: false, home: ${page(component, screen: screen, names: names)})';
 }
 
 class CupertinoEnvironment implements HostEnvironment {
@@ -39,12 +44,15 @@ class CupertinoEnvironment implements HostEnvironment {
   String get id => 'cupertino';
 
   @override
-  String root(String component, {required bool screen, required NameQualifier names}) {
-    String c(String name) => names.qualify(name, importId: LibraryFamilyResolver.cupertino);
-    String w(String name) => names.qualify(name, importId: LibraryFamilyResolver.widgets);
-    final String home = screen ? component : '${c('CupertinoPageScaffold')}(child: ${w('Center')}(child: $component))';
-    return '${c('CupertinoApp')}(debugShowCheckedModeBanner: false, home: $home)';
-  }
+  String page(String component, {required bool screen, required NameQualifier names}) => screen
+      ? component
+      : '${names.qualify('CupertinoPageScaffold', importId: LibraryFamilyResolver.cupertino)}'
+            '(child: ${names.qualify('Center', importId: LibraryFamilyResolver.widgets)}(child: $component))';
+
+  @override
+  String root(String component, {required bool screen, required NameQualifier names}) =>
+      '${names.qualify('CupertinoApp', importId: LibraryFamilyResolver.cupertino)}'
+      '(debugShowCheckedModeBanner: false, home: ${page(component, screen: screen, names: names)})';
 }
 
 /// Only the widgets layer (`WidgetsApp`): directionality, media query,
@@ -56,12 +64,17 @@ class MinimalEnvironment implements HostEnvironment {
   String get id => 'minimal';
 
   @override
+  String page(String component, {required bool screen, required NameQualifier names}) {
+    String w(String name) => names.qualify(name, importId: LibraryFamilyResolver.widgets);
+    return '${w('ColoredBox')}(color: const ${w('Color')}(0xFFFFFFFF), child: ${screen ? component : '${w('Center')}(child: $component)'})';
+  }
+
+  @override
   String root(String component, {required bool screen, required NameQualifier names}) {
     String w(String name) => names.qualify(name, importId: LibraryFamilyResolver.widgets);
-    final String body = screen ? component : '${w('Center')}(child: $component)';
     return '${w('WidgetsApp')}(debugShowCheckedModeBanner: false, color: const ${w('Color')}(0xFF2196F3), '
         'textStyle: const ${w('TextStyle')}(color: ${w('Color')}(0xFF000000), fontSize: 14), '
-        'builder: (context, child) => ${w('ColoredBox')}(color: const ${w('Color')}(0xFFFFFFFF), child: $body))';
+        'builder: (context, child) => ${page(component, screen: screen, names: names)})';
   }
 }
 

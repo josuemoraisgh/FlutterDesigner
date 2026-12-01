@@ -17,15 +17,22 @@ class EntrypointGenerator {
 
   static const String relativePath = '.dart_tool/flutter_designer/designer_main.dart';
 
-  Map<String, Object?> generate(ProjectInfo project, {String target = 'lib/main.dart', bool write = true}) {
+  /// How a file in `.dart_tool/flutter_designer/` imports the app's
+  /// entrypoint [target]: a `package:` URI for files in `lib/`, a relative
+  /// path otherwise. Throws `targetNotFound` when it does not exist.
+  static String appImport(ProjectInfo project, String target) {
     final String targetPath = p.normalize(p.join(project.root, target));
     if (!File(targetPath).existsSync()) {
       throw EngineException('targetNotFound', 'Entrypoint $target does not exist in ${project.root}');
     }
     final String relativeToLib = p.relative(targetPath, from: p.join(project.root, 'lib'));
-    final String appImport = relativeToLib.startsWith('..')
+    return relativeToLib.startsWith('..')
         ? p.posix.joinAll(<String>['..', '..', ...p.split(p.relative(targetPath, from: project.root))])
         : 'package:${project.name}/${p.split(relativeToLib).join('/')}';
+  }
+
+  Map<String, Object?> generate(ProjectInfo project, {String target = 'lib/main.dart', bool write = true}) {
+    final String appImport = EntrypointGenerator.appImport(project, target);
     final String rootUri = Uri.directory(project.root).toString();
 
     final String content = '''

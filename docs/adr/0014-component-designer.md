@@ -57,3 +57,25 @@ O designer usava só o app inteiro como superfície. O complemento
 * O "Application Context", isto é, reaproveitar os providers e o `main()` do app, fica para depois
   (L-045). As outras lacunas estão registradas em L-045 a L-053.
 * Agentes recebem o índice e o host pelas ferramentas MCP `components` e `component_host`.
+
+## Atualização (30/11/2026): Application Context
+* **Ambiente `app`.** O host chama o `main()` real do app (`import '<target>' as app; await app.main()`)
+  e entrega ao `DesignerBinding` o `componentPage`.
+  * O runtime (`ApplicationContextHost`) espera o primeiro `Navigator` do app e empurra o componente
+    como página (`PageRouteBuilder`, sem transição).
+  * O componente vê tudo o que o app pôs acima do Navigator: dependências de qualquer tecnologia,
+    tema, localizações, router. O designer não precisa saber qual pacote fez o quê.
+* **Foco do design.** O `DesignerController` ganha uma raiz de foco: árvore, hit test, seleção e
+  inserção ficam restritos à página. Se ela sair da pilha, o designer volta ao app inteiro.
+* **Escolha automática.** Em `auto`, o ambiente é `app` quando o componente lê dependências da árvore
+  e nenhum `wrappers:` as fornece. O resultado diz o porquê (`environmentReason`).
+* **O que entra no diagnóstico.** `X.of(context)` de classes fora do SDK e
+  `dependOnInheritedWidgetOfExactType<T>()` também contam (L-049).
+* **Alternativas descartadas.**
+  * Copiar as instruções do `main()` para o host: falha com nomes privados e locais.
+  * Reconstruir os providers do `runApp` a partir do AST: exigiria conhecer cada tecnologia, o
+    contrário do ADR 0012.
+
+  Rodar o `main()` real é genérico. O custo é a tela inicial também ser construída (L-055) e uma
+  navegação do app poder cobrir a página (L-056).
+

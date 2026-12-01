@@ -12,7 +12,7 @@ decidir, rodada a rodada, o que atacar.
 **Legenda:** 🔴 aberta · 🟡 parcial · 🟢 resolvida · ⚪ por decisão (comportamento intencional;
 registrado para revisão).
 
-Estado da base: branch `feature/component-designer` (30/11/2026), sobre o commit `2ac9732`.
+Estado da base: branch `feature/app-context` (30/11/2026), sobre o commit `8a3def6` (release v0.2.0).
 
 ## Resumo
 
@@ -61,16 +61,24 @@ Estado da base: branch `feature/component-designer` (30/11/2026), sobre o commit
 | L-041 | Dedução | Valores de contexto do SDK limitados: sem temas de componente, profundidade 2, nunca para texto | ⚪ |
 | L-042 | Dependências | `pub get` automático depende de `flutterDesigner.autoPubGet` e de rede/cache; falhas só no log | 🟡 |
 | L-043 | Edição | Editor de objeto genérico exige classe `const`/`@immutable` sem posicionais obrigatórios | ⚪ |
-| L-044 | Integração | Inspector, Widget Preview e Sidebar oficiais ainda não estão dentro do designer | 🔴 |
-| L-045 | Componentes | Sem ambiente "Application Context" (reusar providers e inicialização do app) | 🔴 |
-| L-046 | Componentes | O host usa o tema padrão, não o tema do app | 🔴 |
+| L-044 | Integração | Inspector, Widget Preview e Sidebar oficiais ainda não estão dentro do designer | 🟡 |
+| L-045 | Componentes | Sem ambiente "Application Context" (reusar providers e inicialização do app) | 🟢 |
+| L-046 | Componentes | O host isolado usa o tema padrão, não o tema do app | 🟡 |
 | L-047 | Componentes | Valores digitados para parâmetros sem valor não são salvos no `flutter_designer.yaml` | 🔴 |
 | L-048 | Componentes | Sem favoritos (só recentes) e sem grafo de componentes | 🔴 |
-| L-049 | Componentes | Diagnóstico de dependências olha só a classe do componente e lookups deduzidos dos pacotes | 🟡 |
+| L-049 | Componentes | Diagnóstico de dependências olha só a classe do componente (e seu `State`) | 🟡 |
 | L-050 | Componentes | Do `@Preview` só valem `name` e `wrapper`; cenários `@Preview` fora do índice | 🔴 |
 | L-051 | Componentes | Componente de pacote local só roda se o pacote tiver as pastas de plataforma | 🔴 |
 | L-052 | Componentes | Preview, Design e Debug são todos sessões de debug (mudam só o modo inicial e o foco) | ⚪ |
 | L-053 | Componentes | Trocar de componente exige um novo `flutter run` | 🔴 |
+| L-054 | Testes | §63 (adicionar/remover pacote atualiza a paleta) sem teste de integração dentro do VS Code | 🔴 |
+| L-055 | Componentes | No contexto do app, a tela inicial do app também é construída (por trás do componente) | ⚪ |
+| L-056 | Componentes | No contexto do app, uma navegação do próprio app depois da partida pode cobrir o componente | 🔴 |
+| L-057 | Integração | Os parâmetros de incorporação do DevTools não são contrato público | 🔴 |
+| L-058 | Integração | O Sidebar embutido depende do DTD do Dart-Code | ⚪ |
+| L-059 | Integração | O Widget Preview abre no Dart-Code (fora do container); sem variação M2/M3; sem galeria própria | 🔴 |
+| L-060 | Edição | Sem app (propriedades pelo cursor): sem preview, sem inserir clicando, árvore só do arquivo atual | ⚪ |
+| L-061 | Testes | As webviews embutidas (iframe dentro do VS Code) não têm teste automatizado de renderização | 🔴 |
 | L-E01 | Ambiente | Impeller sem fallback de software (RDP/VM sem D3D11) | ⚪ externo |
 | L-E02 | Ambiente | Corrida no build nativo Windows (C1083) | ⚪ externo |
 
@@ -288,20 +296,67 @@ valor sem essas marcas continuam em expressão (`fx`).
 
 ## Integração com ferramentas oficiais
 
-### L-044 — Inspector, Widget Preview e Sidebar fora do designer · 🔴
-Decidido: composição ([ADR 0013](adr/0013-official-tools-by-composition.md)). Plano:
+### L-044 — Inspector, Widget Preview e Sidebar fora do designer · 🟡 30/11/2026 (branch `feature/app-context`)
+Decidido: composição ([ADR 0013](adr/0013-official-tools-by-composition.md)). Plano e spike:
 [plans/official-tools-integration.md](plans/official-tools-integration.md).
+
+**Feito:**
+* o Inspector do DevTools embutido no container do designer, com seleção sincronizada nos dois
+  sentidos (`InspectorSelectionSync` no runtime, E2E no app real);
+* o Sidebar oficial embutido;
+* a geração de `@Preview` com variações;
+* as propriedades seguindo o cursor.
+
+**Falta:** o Widget Preview dentro do próprio container (hoje abre pelo Dart-Code, L-059).
+
+### L-057 — Incorporação do DevTools sem contrato público · 🔴
+`embedMode`, `ide`, `theme` e `dtdUri` foram confirmados no DevTools 2.61, mas podem mudar. Se a
+página não carregar, os comandos do Dart-Code (Open DevTools) continuam funcionando. Falta detectar a
+falha e cair neles sozinho.
+
+### L-058 — Sidebar depende do Dart-Code · ⚪
+A página `editorSidebar` mostra dispositivos e sessões pelos serviços de editor que o Dart-Code
+registra no seu DTD (achado com `dart tooling-daemon --list`). Sem o Dart-Code, a view explica e não
+mostra nada.
+
+### L-059 — Widget Preview fora do container · 🔴
+O designer gera os `@Preview` (claro, escuro, texto 2×, telefone, tablet) e abre o Widget Preview
+oficial pelo Dart-Code (`flutter.showWidgetPreview`). Falta:
+* hospedar `flutter widget-preview start --machine --web-server` dentro do container. No spike não
+  saiu URL em 7 min; a ferramenta oficial também cria `<projeto>/.widget_preview`;
+* a variação M2/M3, que exige gerar uma classe `PreviewThemeData`;
+* uma galeria própria de componentes.
+
+### L-060 — Propriedades sem app · ⚪
+Sem app conectado, o painel e a árvore seguem o cursor (`SourceRuntime`). Não há pixels: sem preview
+ao vivo, sem inserir clicando no app, sem viewport. A árvore mostra só o arquivo do cursor. As edições
+não recarregam nada.
+
+### L-061 — Webviews embutidas sem teste de renderização · 🔴
+Os testes cobrem o servidor DevTools, a URL de incorporação, a página servida sem bloqueio de iframe e
+a sincronização da seleção no app real. Falta automatizar a renderização dentro do VS Code (a página
+Flutter web dentro da webview).
 
 ## Component Designer
 
-### L-045 — Sem "Application Context" · 🔴
-O host oferece Material, Cupertino e Minimal (§27). Quando o componente lê dependências da árvore
-(`context.watch<T>()`, `ref.watch(...)`), o designer avisa o que falta (§29) e o usuário fornece com
-`wrappers:` no `flutter_designer.yaml`. Ainda não há o modo que reaproveita a inicialização real do
-app (providers do `runApp`, `main()`).
+### L-045 — Sem "Application Context" · 🟢 30/11/2026 (branch `feature/app-context`)
+Era: o host só oferecia Material, Cupertino e Minimal, e as dependências da árvore exigiam
+`wrappers:`.
 
-### L-046 — Tema padrão no host · 🔴
-`MaterialApp`/`CupertinoApp` do host usam o tema padrão. Para usar o tema do app hoje: um wrapper
+**Como foi resolvido:** ambiente `app` ([ADR 0014](adr/0014-component-designer.md), atualização).
+* O host chama o `main()` real do app: inicialização, providers, get_it, Modular, tema, localizações
+  e router.
+* O runtime (`ApplicationContextHost`) espera o `Navigator` raiz e empurra o componente como página
+  por cima.
+* O design, a árvore e o hit test ficam focados nessa página.
+* Em `auto`, é escolhido quando o componente lê dependências da árvore e nenhum wrapper as fornece.
+* Sem Navigator em 30 s: `componentError` com a sugestão de outro ambiente.
+* Na IDE: "Retry in App Context" no erro e `Run Component in Environment…`.
+* Testes: runtime, motor e E2E no app real (`EmpresaCard` lê `AppInfo`, que só o app fornece).
+
+### L-046 — Tema padrão no host isolado · 🟡
+No contexto do app (`app`), o componente usa o tema do próprio app. Nos hosts isolados
+(`material`/`cupertino`), `MaterialApp`/`CupertinoApp` ainda usam o tema padrão. Contorno: um wrapper
 (`Theme(data: appTheme, child: $child)`) no `flutter_designer.yaml`.
 
 ### L-047 — Valores digitados não são salvos · 🔴
@@ -313,9 +368,10 @@ A busca de componentes mostra os recentes primeiro (§51). Favoritos e o grafo d
 ainda não existem.
 
 ### L-049 — Diagnóstico de dependências parcial · 🟡
-Olha o código da própria classe (e do seu `State`) e reconhece os lookups que o designer deduziu dos
-pacotes. Não segue widgets auxiliares de outros arquivos nem `X.of(context)` de InheritedWidgets do
-projeto.
+Reconhece os lookups deduzidos dos pacotes, `X.of(context)` de classes fora do SDK (InheritedWidgets
+do projeto, escopos de pacotes) e `dependOnInheritedWidgetOfExactType<T>()`. Isso entrou em
+30/11/2026, na branch `feature/app-context`. Ainda olha só a própria classe e o seu `State`: não segue
+widgets auxiliares de outros arquivos.
 
 ### L-050 — `@Preview` parcial · 🔴
 Funções `@Preview` viram cenários do componente que constroem e podem rodar sozinhas; o `wrapper:`
@@ -333,6 +389,21 @@ VM service). Mudam o modo inicial (RUN/DESIGN) e se a view de debug vem para fre
 ### L-053 — Trocar de componente reinicia · 🔴
 Cada componente é um `flutter run` do host gerado. Editar o componente usa hot reload; trocar de
 componente ainda inicia outra execução.
+
+### L-054 — §63 sem teste dentro do VS Code · 🔴
+O fluxo existe e foi corrigido na v0.2.0: `pub get` → o motor reanalisa → a paleta e o CodeLens se
+atualizam. O motor tem teste (`dependency_change_test`). Falta o teste de integração dentro do VS Code
+que adicione um pacote visual ao `pubspec`, veja os widgets dele na paleta, remova e veja sumirem.
+
+### L-055 — A tela inicial também roda no contexto do app · ⚪
+No ambiente `app` o `main()` real roda inteiro. A tela inicial do app é construída por trás do
+componente, com os efeitos dela (chamadas de rede, timers). É o preço de ter o contexto real. Ela não
+aparece no design (o foco é a página do componente).
+
+### L-056 — Navegação do app pode cobrir o componente · 🔴
+O componente é empurrado assim que existe um Navigator. Um app que navega sozinho depois da partida
+(splash → login com `pushReplacement`, redirecionamentos do router) pode trocar a pilha e cobrir ou
+remover a página. Sem a página, o design volta ao app inteiro.
 
 ## Ambiente (externo ao designer)
 

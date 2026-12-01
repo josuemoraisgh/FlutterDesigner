@@ -34,3 +34,20 @@ Fatos considerados:
   detectar recursos e, se falhar, abrir pelo Dart-Code.
 * "Flutter" e "Dart" são marcas do Google. O nome do produto deve seguir as diretrizes de marca do
   Flutter (verificar antes de publicar).
+
+## Atualização (30/11/2026): fases 2–6 implementadas
+Resultado do spike e entregas em [plans/official-tools-integration.md](../plans/official-tools-integration.md).
+Decisões que a implementação fixou:
+* **A seleção com o Inspector é sincronizada dentro do app** (`InspectorSelectionSync`), pela API
+  pública do framework (`InspectorSelection.currentElement`, `developer.inspect`). Não se usa o
+  protocolo interno do DevTools, e o mesmo mecanismo serve a qualquer cliente do Inspector (DevTools,
+  IntelliJ).
+* **Um servidor DevTools por janela, do SDK do usuário**, iniciado só quando uma view embutida aparece.
+  Ele reaproveita o DTD do Dart-Code, achado por `dart tooling-daemon --list`, sem API privada.
+* **Widget Preview:** o designer escreve `@Preview` oficiais (operação `addPreview`, pela AST) e
+  delega a exibição ao Dart-Code, que já gerencia o `flutter widget-preview`. Hospedar o previewer
+  dentro do container fica para depois (L-059).
+* **Propriedades sem app:** um terceiro `DesignerRuntime` (`SourceRuntime`) faz a mesma
+  `DesignSession` funcionar sobre o código. Ele substitui o que o Property Editor oficial faria, com
+  os editores do designer.
+

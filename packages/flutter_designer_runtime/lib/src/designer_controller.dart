@@ -82,6 +82,14 @@ class DesignerController extends ChangeNotifier {
   /// The component hosted in isolation (Component Session), or null for an
   /// application session.
   String? component;
+
+  /// The component runs inside the app's own context (its `main()` ran).
+  bool applicationContext = false;
+
+  /// Announce designer selections to Inspector clients (`developer.inspect`).
+  /// Off unless the IDE shows the Inspector: debuggers print inspected
+  /// objects to their console.
+  bool announceToInspector = false;
   final DesignHitTester hitTester;
   final DropTargetResolver dropResolver;
   final DesignerKeymap keymap;
@@ -132,7 +140,23 @@ class DesignerController extends ChangeNotifier {
   Offset? get pointerPosition => _pointerPosition;
   bool get isConnected => _connected;
 
-  Element? get appRoot => appKey.currentContext as Element?;
+  /// Root of what is designed: the whole app, or — in an Application
+  /// Context component session — only the component's page.
+  Element? get appRoot {
+    final Element? focus = _focusRoot;
+    if (focus != null && focus.mounted) return focus;
+    return appKey.currentContext as Element?;
+  }
+
+  Element? _focusRoot;
+
+  /// Restricts the design tree, hit testing and selection to [root]'s
+  /// subtree (null = the whole app). An unmounted focus falls back to the app.
+  void focusOn(Element? root) {
+    _focusRoot = root;
+    _lastFingerprint = null;
+    notifyListeners();
+  }
   RenderObject? get appRenderObject => appRoot?.findRenderObject();
 
   // ---------------------------------------------------------------------------
@@ -226,7 +250,18 @@ class DesignerController extends ChangeNotifier {
     if (node != null && reason == SelectionReason.ide) _ensureVisible(node);
     _postSelection(reason);
     notifyListeners();
+    for (final void Function(Element?, SelectionReason) observer in List<void Function(Element?, SelectionReason)>.of(_selectionObservers)) {
+      observer(node, reason);
+    }
   }
+
+  final List<void Function(Element? node, SelectionReason reason)> _selectionObservers = <void Function(Element?, SelectionReason)>[];
+
+  /// Called after the primary selection changes (e.g. to mirror it in the
+  /// Flutter Inspector).
+  void addSelectionObserver(void Function(Element? node, SelectionReason reason) observer) => _selectionObservers.add(observer);
+
+  void removeSelectionObserver(void Function(Element? node, SelectionReason reason) observer) => _selectionObservers.remove(observer);
 
   void _postSelection(SelectionReason reason) {
     final Element? node = selected;

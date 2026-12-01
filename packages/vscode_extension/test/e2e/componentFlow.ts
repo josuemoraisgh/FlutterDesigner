@@ -11,7 +11,6 @@
  * Usage: node out/test/e2e/componentFlow.js [--no-impeller] [--device windows]
  */
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { CodeEngineProcess, resolveEngineLaunch } from '../../src/core/engine/codeEngine';
@@ -24,6 +23,7 @@ import { RuntimeClient } from '../../src/core/runtime/runtimeClient';
 import { DesignSession } from '../../src/core/session/designSession';
 import { FileDocumentStore, ScriptedInteraction } from '../../src/core/session/ports';
 import { VmServiceClient } from '../../src/core/vmService/vmServiceClient';
+import { flutterRun } from '../support/flutterRun';
 
 const repo = path.resolve(__dirname, '..', '..', '..', '..', '..');
 const app = path.join(repo, 'examples', 'cadastro_app');
@@ -41,59 +41,7 @@ const flatten = (nodes: TreeNode[], out: TreeNode[] = []): TreeNode[] => {
   return out;
 };
 
-async function startHost(target: string, attempt = 1): Promise<{ wsUri: string; stop: () => Promise<void> }> {
-  const proc = spawn('flutter', ['run', '-d', device, '--machine', ...extra, '-t', target], { cwd: app, shell: true, stdio: ['pipe', 'pipe', 'pipe'] });
-  let wsUri = '';
-  let appId = '';
-  let buffer = '';
-  const transcript: string[] = [];
-  try {
-    await new Promise<void>((resolve, reject) => {
-      const timer = setTimeout(() => reject(new Error('flutter run did not start in time')), 300000);
-      proc.stdout!.on('data', (chunk: Buffer) => {
-        buffer += chunk.toString();
-        let nl: number;
-        while ((nl = buffer.indexOf('\n')) >= 0) {
-          const line = buffer.substring(0, nl).trim();
-          buffer = buffer.substring(nl + 1);
-          if (!line.startsWith('[{')) {
-            if (line) transcript.push(line);
-            continue;
-          }
-          for (const m of JSON.parse(line) as any[]) {
-            if (m.event === 'app.debugPort') wsUri = m.params.wsUri;
-            if (m.event === 'app.start') appId = m.params.appId;
-            if (m.event === 'app.started') {
-              clearTimeout(timer);
-              resolve();
-            }
-            if (m.event === 'app.stop' && !wsUri) reject(new Error(`App stopped during startup:\n${transcript.slice(-25).join('\n')}`));
-          }
-        }
-      });
-      proc.stderr!.on('data', (c: Buffer) => transcript.push(c.toString().trim()));
-      proc.on('exit', (code) => reject(new Error(`flutter run exited (${code}):\n${transcript.slice(-25).join('\n')}`)));
-    });
-  } catch (error) {
-    proc.kill();
-    if (String(error).includes('C1083') && attempt < 3) {
-      console.log(`  native build race (C1083) on attempt ${attempt}; retrying…`);
-      return startHost(target, attempt + 1);
-    }
-    throw error;
-  }
-  return {
-    wsUri,
-    stop: async () => {
-      try {
-        proc.stdin!.write(JSON.stringify([{ id: 1, method: 'app.stop', params: { appId } }]) + '\n');
-        await new Promise((r) => setTimeout(r, 3000));
-      } finally {
-        proc.kill();
-      }
-    },
-  };
-}
+const startHost = (target: string) => flutterRun({ cwd: app, target, device, extraArgs: extra, trace: (m) => log.trace(m) });
 
 async function main(): Promise<void> {
   const original = fs.readFileSync(card, 'utf8');
@@ -144,7 +92,7 @@ async function main(): Promise<void> {
     await session.start();
 
     step('The session is a Component Session hosting only TestCard (§15)');
-    assert.deepEqual(session.info, { kind: 'component', component: 'TestCard' });
+    assert.deepEqual(session.info, { kind: 'component', component: 'TestCard', context: 'isolated' });
     const nodes = () => flatten(session.tree?.roots ?? []);
     const types = [...new Set(nodes().map((n) => n.type))];
     console.log(`  design tree: ${types.join(', ')}`);
@@ -192,14 +140,91 @@ async function main(): Promise<void> {
     step('RUN');
     await session.setMode('run');
     assert.equal(session.mode, 'run');
-    console.log('\n✅ Component Runner (§62) passed end to end.');
+    console.log('  ✔ isolated Component Session (§62)');
+    session.dispose();
+    runtime.dispose();
+    vm.dispose();
+    await stop();
+    stop = undefined;
+
+    await applicationContext(engine);
+    console.log('\n✅ Component Runner (§62) and Application Context (§28) passed end to end.');
+  } finally {
+    fs.writeFileSync(card, original);
+    if (fs.readFileSync(empresaCard, 'utf8') !== empresaOriginal) fs.writeFileSync(empresaCard, empresaOriginal);
+    await stop?.();
+    await engine?.dispose();
+  }
+}
+
+const empresaCard = path.join(app, 'lib', 'widgets', 'empresa_card.dart');
+const empresaOriginal = fs.readFileSync(empresaCard, 'utf8');
+
+/**
+ * §28: EmpresaCard reads AppInfo, which only the app provides (above its
+ * MaterialApp). The engine deduces that and hosts it in the app's own
+ * context: the app's main() runs and the card is pushed over its navigator.
+ */
+async function applicationContext(engine: CodeEngineProcess): Promise<void> {
+  step('Application Context: EmpresaCard reads AppInfo → the host runs the app’s own main()');
+  const host = await engine.componentHost({ file: empresaCard, name: 'EmpresaCard' });
+  assert.equal(host.ok, true, JSON.stringify(host));
+  assert.equal(host.environment, 'app');
+  assert.equal(host.context, 'application');
+  assert.deepEqual(host.requirements, [{ type: 'AppInfo', via: 'AppInfo.of(context)', package: 'cadastro_app' }]);
+  console.log(`  ${host.environmentReason}`);
+
+  const started = await startHost(host.relativePath);
+  try {
+    const vm = await VmServiceClient.connect(started.wsUri, log);
+    const runtime = new RuntimeClient(vm, log);
+    if (!(await runtime.attach())) await runtime.waitUntilReady(30000);
+    const reloader = new VmServiceHotReloader(vm, () => runtime.currentIsolateId, log);
+    await reloader.init();
+    const session = new DesignSession({
+      runtime,
+      engine,
+      documents: new FileDocumentStore(),
+      reload: new ReloadCoordinator(reloader, runtime.onReassembled, log, () => 0),
+      history: new EditHistory(),
+      ui: new ScriptedInteraction(),
+      logger: log,
+      projectRoot: app,
+    });
+    await session.start();
+    assert.deepEqual(session.info, { kind: 'component', component: 'EmpresaCard', context: 'application' });
+
+    // The page is pushed once the app has built its navigator; the tree then focuses on it.
+    const nodes = () => flatten(session.tree?.roots ?? []);
+    const deadline = Date.now() + 30000;
+    while (!nodes().some((n) => n.label === '"ACME Cadastros"') && Date.now() < deadline) {
+      await new Promise((r) => setTimeout(r, 300));
+      await session.refreshTree();
+    }
+    const types = [...new Set(nodes().map((n) => n.type))];
+    console.log(`  design tree: ${types.join(', ')}`);
+    assert.ok(nodes().some((n) => n.label === '"ACME Cadastros"'), 'the card sees what the app provides');
+    assert.ok(!types.includes('ElevatedButton') && !types.includes('AppInfo'), 'only the component page is designed');
+
+    step("DESIGN → edit Text('Empresa') → the original file changes → hot reload");
+    await session.setMode('design');
+    const label = nodes().find((n) => n.label === '"Empresa"')!;
+    const selected = waitForEvent(session.onDidChangeSelection, (s) => s?.node.label === '"Empresa"' && !!s.description, 20000, 'selection');
+    await session.select({ id: label.id });
+    assert.equal(path.normalize((await selected)!.path), path.normalize(empresaCard));
+    assert.equal((await session.setProperty('data', { kind: 'literal', value: 'Empresa atual' })).status, 'applied');
+    assert.ok(fs.readFileSync(empresaCard, 'utf8').includes("Text('Empresa atual')"));
+    await session.refreshTree();
+    assert.ok(nodes().some((n) => n.label === '"Empresa atual"'), 'reloaded inside the app context');
+    assert.ok(nodes().some((n) => n.label === '"ACME Cadastros"'), 'still in the app context after reload');
+    await session.setMode('run');
+    console.log('  ✔ Application Context');
     session.dispose();
     runtime.dispose();
     vm.dispose();
   } finally {
-    fs.writeFileSync(card, original);
-    await stop?.();
-    await engine?.dispose();
+    fs.writeFileSync(empresaCard, empresaOriginal);
+    await started.stop();
   }
 }
 

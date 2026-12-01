@@ -21,7 +21,7 @@ abstract final class DesignerProtocol {
   static const int major = 1;
 
   /// Version of this runtime package.
-  static const String runtimeVersion = '0.2.0';
+  static const String runtimeVersion = '0.3.0';
 
   /// Prefix of every service extension registered by the runtime.
   static const String extensionPrefix = 'ext.flutter_designer.';
@@ -50,6 +50,7 @@ abstract final class DesignerMethods {
   static const String renderPreview = 'renderPreview';
   static const String setViewport = 'setViewport';
   static const String getTheme = 'getTheme';
+  static const String setInspectorSync = 'setInspectorSync';
 
   static const List<String> all = <String>[
     handshake,
@@ -70,6 +71,7 @@ abstract final class DesignerMethods {
     renderPreview,
     setViewport,
     getTheme,
+    setInspectorSync,
   ];
 }
 
@@ -103,7 +105,8 @@ enum DesignerMode {
 }
 
 /// Why a selection changed. Lets the IDE avoid feedback loops.
-enum SelectionReason { pointer, keyboard, ide, reload }
+/// `inspector`: the Flutter Inspector (DevTools, IDE plugins) selected it.
+enum SelectionReason { pointer, keyboard, ide, reload, inspector }
 
 /// Structural actions requested from inside the app (keyboard shortcuts,
 /// double click). The IDE owns the code, so it performs them.
@@ -135,6 +138,7 @@ abstract final class DesignerCapabilities {
   static const String stackPositioning = 'stackPositioning';
   static const String palettePreviews = 'palettePreviews';
   static const String viewport = 'viewport';
+  static const String inspectorSync = 'inspectorSync';
 
   static const List<String> all = <String>[
     selection,
@@ -148,5 +152,6 @@ abstract final class DesignerCapabilities {
     stackPositioning,
     palettePreviews,
     viewport,
+    inspectorSync,
   ];
 }

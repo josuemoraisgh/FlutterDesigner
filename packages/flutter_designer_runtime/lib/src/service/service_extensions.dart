@@ -104,7 +104,11 @@ class DesignerServiceExtensions {
       ..register(DesignerMethods.screenshot, _screenshot)
       ..register(DesignerMethods.renderPreview, _renderPreview)
       ..register(DesignerMethods.setViewport, _setViewport)
-      ..register(DesignerMethods.getTheme, (_) => <String, Object?>{'theme': controller.themeSnapshot()});
+      ..register(DesignerMethods.getTheme, (_) => <String, Object?>{'theme': controller.themeSnapshot()})
+      ..register(DesignerMethods.setInspectorSync, (Map<String, String> p) {
+        controller.announceToInspector = p['announce'] == 'true';
+        return <String, Object?>{'announce': controller.announceToInspector};
+      });
   }
 
   Map<String, Object?> _handshake(Map<String, String> params) {
@@ -159,6 +163,7 @@ class DesignerServiceExtensions {
       'session': <String, Object?>{
         'kind': controller.component == null ? 'application' : 'component',
         'component': ?controller.component,
+        if (controller.component != null) 'context': controller.applicationContext ? 'application' : 'isolated',
       },
     };
   }

@@ -5,9 +5,13 @@ import { TreeNode } from './core/runtime/protocol';
 import { createLogger, VsCodeInteraction } from './vscode/adapters';
 import { registerAgentSupport } from './vscode/agents';
 import { ComponentErrorPresenter, ComponentLensProvider, registerComponentCommands } from './vscode/components';
+import { DevToolsServer } from './core/devtools/devtools';
+import { DevToolsPageView } from './vscode/views/devToolsView';
+import { registerOfficialToolCommands } from './vscode/officialTools';
+import { SourceSessionController } from './vscode/sourceSession';
 import { DependenciesView, DependencyService } from './vscode/dependencies';
 import { registerCommands } from './vscode/commands';
-import { findProjectRoot } from './vscode/environment';
+import { findProjectRoot, resolveToolchain } from './vscode/environment';
 import { DesignLauncher } from './vscode/launcher';
 import { registerLaunchDiagnostics } from './vscode/launchDiagnostics';
 import { SessionManager } from './vscode/sessionManager';
@@ -74,6 +78,10 @@ export function activate(context: vscode.ExtensionContext): FlutterDesignerApi {
   const dependencies = new DependencyService(sessions, logger);
   const dependenciesView = new DependenciesView(dependencies);
   const componentLenses = new ComponentLensProvider(sessions, logger);
+  // Official tools by composition (ADR 0013): DevTools pages of the user's SDK.
+  const devTools = new DevToolsServer(resolveToolchain().dartExecutable, logger);
+  const inspectorView = new DevToolsPageView('flutterDesigner.inspector', 'inspector', 'Flutter Inspector', true, false, true, devTools, sessions, logger);
+  const sidebarView = new DevToolsPageView('flutterDesigner.flutterSidebar', 'editorSidebar', 'Flutter Sidebar', false, true, false, devTools, sessions, logger);
   // A package added or removed (pub get done, engine refreshed): new widgets
   // in the palette, new possibilities for components (§33/§63).
   dependencies.onDidChange(() => {
@@ -129,11 +137,27 @@ export function activate(context: vscode.ExtensionContext): FlutterDesignerApi {
     ...registerAgentSupport(context, sessions, logger),
     ...registerComponentCommands(context, launcher, sessions, logger),
     vscode.languages.registerCodeLensProvider({ language: 'dart', scheme: 'file' }, componentLenses),
-    new ComponentErrorPresenter(sessions, logger, () => log.show(true)),
+    devTools,
+    inspectorView,
+    vscode.window.registerWebviewViewProvider(inspectorView.viewId, inspectorView, { webviewOptions: { retainContextWhenHidden: true } }),
+    sidebarView,
+    vscode.window.registerWebviewViewProvider(sidebarView.viewId, sidebarView, { webviewOptions: { retainContextWhenHidden: true } }),
+    ...registerOfficialToolCommands(sessions, logger),
+    new ComponentErrorPresenter(sessions, logger, () => log.show(true), async (file, name, environment) => {
+      await launcher.startComponentSession({ file, name, environment }, 'design');
+    }),
     registerLaunchDiagnostics(logger),
   );
 
   sessions.onDidChangeState((state) => status.setState(state));
+  // No app connected: the properties panel and tree follow the editor cursor.
+  const sourceSessions = new SourceSessionController(sessions, ui, logger);
+  context.subscriptions.push(sourceSessions);
+  sourceSessions.onDidChangeSession((session) => {
+    if (sessions.session) return;
+    tree.setSession(session);
+    properties?.setSession(session);
+  });
   sessions.onDidChangeSession((session) => {
     previewCache.clear();
     tree.setSession(session);

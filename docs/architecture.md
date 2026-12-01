@@ -253,6 +253,20 @@ O host é validado pelo analyzer antes de ser escrito. O runtime marca a sessão
 component`), troca a caixa vermelha por `ComponentErrorView` e publica `componentError`. Na extensão,
 CodeLens, busca e launcher usam a mesma `DesignSession` do app.
 
+## 8.7 Ferramentas oficiais por composição
+
+Ver [ADR 0013](adr/0013-official-tools-by-composition.md) e o
+[plano](plans/official-tools-integration.md).
+* **Páginas do DevTools embutidas.** `DevToolsServer` (core) sobe o `dart devtools --machine` do SDK
+  do usuário sob demanda e reaproveita o DTD do Dart-Code. `DevToolsPageView` mostra o Inspector e o
+  Sidebar no container do designer.
+* **Seleção designer ↔ Inspector.** Fica no runtime (`InspectorSelectionSync`), pela API pública do
+  framework.
+* **`@Preview` oficiais.** São gerados pela operação `addPreview`, com os valores de design da
+  Component Session.
+* **Sem app.** Um terceiro `DesignerRuntime`, o `SourceRuntime`, faz a mesma `DesignSession` (painel
+  de propriedades, árvore, undo) funcionar sobre o código, seguindo o cursor.
+
 ## 9. Runtime bridge, segurança e release
 
 * Protocolo sobre o VM Service ([ADR 0004](adr/0004-protocol-over-vm-service.md)): nenhuma porta nova;

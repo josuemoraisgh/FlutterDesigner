@@ -132,11 +132,28 @@ widgets:
 
 Funções `@Preview` oficiais que constroem o componente também viram cenários.
 
+**Dentro do contexto do app** (ambiente `app`): quando o componente lê algo que só o app fornece
+(`context.watch<T>()`, `AppInfo.of(context)`, `ref.watch`…), o designer roda o `main()` real do app e
+mostra o componente como uma página por cima. Assim ele recebe as dependências, o tema e as
+localizações reais, sem configuração. O design continua focado só no componente. Para escolher à mão:
+`Flutter Designer: Run Component in Environment…`, ou a ação "Retry in App Context" no aviso de erro.
+
+### Ferramentas oficiais dentro do designer
+
+Por composição, sem fork, na versão do SDK do usuário:
+* **Inspector (DevTools)** embutido no container do designer. Selecionar no designer seleciona no
+  Inspector e vice-versa.
+* **Flutter Sidebar** com dispositivos e sessões, ligado ao Dart-Code.
+* **⊕ @Preview** acima de cada componente: escreve `@Preview` oficiais com variações (claro, escuro,
+  texto 2×, telefone, tablet) e abre o Widget Preview do Flutter.
+* **Sem app rodando**, o painel de propriedades e a árvore seguem o cursor no código, com os mesmos
+  editores, validação e undo.
+
 ## Instalar a extensão (.vsix)
 
 ```bash
-cd packages/vscode_extension && npm install && npm run package   # gera flutter-designer-0.1.0.vsix
-code --install-extension flutter-designer-0.1.0.vsix
+cd packages/vscode_extension && npm install && npm run package   # gera flutter-designer-<versão>.vsix
+code --install-extension flutter-designer-<versão>.vsix
 ```
 
 O pacote inclui o code engine compilado (AOT) e uma cópia do runtime. Requer a extensão Dart/Flutter.
@@ -156,6 +173,9 @@ cd packages/vscode_extension && npm install && npm test
 # ponta a ponta (sobe o app de exemplo de verdade)
 cd packages/vscode_extension && npm run e2e -- --no-impeller        # --device windows (padrão)
 cd packages/vscode_extension && npm run e2e:basic -- --no-impeller  # modo básico: app com lib/main.dart normal
+cd packages/vscode_extension && npm run e2e:component -- --no-impeller  # componente isolado e no contexto do app
+cd packages/vscode_extension && npm run e2e:tools -- --no-impeller  # Inspector oficial: seleção nos dois sentidos
+cd packages/vscode_extension && npm run e2e:source                  # propriedades pelo cursor, sem app
 
 # dentro de uma instância real do VS Code com Dart-Code
 cd packages/vscode_extension && npx tsc -p . && node out/test/vscode/runVsCodeTests.js --no-impeller

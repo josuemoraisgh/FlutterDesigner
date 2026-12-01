@@ -131,3 +131,23 @@ class _PerfilPageState extends State<PerfilPage> {
     return Scaffold(appBar: AppBar(title: Text(widget.usuario)));
   }
 }
+
+/// Provided by the app above its MaterialApp (a project InheritedWidget).
+class Empresa extends InheritedWidget {
+  const Empresa({super.key, required this.nome, required super.child});
+
+  final String nome;
+
+  static Empresa of(BuildContext context) => context.dependOnInheritedWidgetOfExactType<Empresa>()!;
+
+  @override
+  bool updateShouldNotify(Empresa oldWidget) => nome != oldWidget.nome;
+}
+
+/// Reads what the app provides: runs best in the Application Context (§28).
+class EmpresaBadge extends StatelessWidget {
+  const EmpresaBadge({super.key});
+
+  @override
+  Widget build(BuildContext context) => Text(Empresa.of(context).nome);
+}

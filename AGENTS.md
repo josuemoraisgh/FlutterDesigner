@@ -10,7 +10,7 @@ Para usar o designer **a partir de** um agente (MCP), veja [docs/agents.md](docs
 |---|---|---|
 | `packages/designer_code_engine` | Dart + analyzer: describe, edições validadas, registry, binding, MCP | `dart test` (pasta do pacote) |
 | `packages/flutter_designer_runtime` | Pacote Flutter só de debug: binding, overlay, protocolo no VM service | `flutter test` |
-| `packages/vscode_extension` | Extensão TypeScript; `src/core` não importa `vscode` | `npm test`, `npm run e2e -- --no-impeller`, `npm run e2e:basic -- --no-impeller`, `node out/test/vscode/runVsCodeTests.js --no-impeller` |
+| `packages/vscode_extension` | Extensão TypeScript; `src/core` não importa `vscode` | `npm test`, `npm run e2e -- --no-impeller` (também `e2e:basic`, `e2e:component`, `e2e:tools`, `e2e:source`), `node out/test/vscode/runVsCodeTests.js --no-impeller` |
 | `examples/cadastro_app` | App usado pelos testes ponta a ponta | — |
 
 ## Regras

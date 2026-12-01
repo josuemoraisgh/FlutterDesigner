@@ -43,6 +43,7 @@ export class SessionManager implements vscode.Disposable {
         reloader: VmServiceHotReloader;
         debugSession?: vscode.DebugSession;
         bridge?: SessionBridge;
+        vmServiceUri: string;
       }
     | undefined;
   private _state: ConnectionState = { kind: 'idle' };
@@ -77,6 +78,11 @@ export class SessionManager implements vscode.Disposable {
 
   get session(): DesignSession | undefined {
     return this.current?.session;
+  }
+
+  /** VM service of the connected app (for the embedded DevTools pages). */
+  get vmServiceUri(): string | undefined {
+    return this.current?.vmServiceUri;
   }
 
   /** The debug session of the connected app (its launch configuration). */
@@ -170,7 +176,7 @@ export class SessionManager implements vscode.Disposable {
         logger: this.logger,
         projectRoot,
       });
-      this.current = { session, runtime, vm, reloader: vmReloader, debugSession };
+      this.current = { session, runtime, vm, reloader: vmReloader, debugSession, vmServiceUri };
       vm.onClose(() => this.disconnect('The app disconnected.'));
       await session.start();
       if (vscode.workspace.getConfiguration('flutterDesigner').get<boolean>('agents.shareSession', true)) {
@@ -182,7 +188,10 @@ export class SessionManager implements vscode.Disposable {
         );
       }
       const basic = runtime.kind === 'inspector' ? ' · basic mode (Flutter Inspector)' : '';
-      const scope = session.info.kind === 'component' ? `component ${session.info.component}` : (debugSession?.name ?? 'attached');
+      const scope =
+        session.info.kind === 'component'
+          ? `component ${session.info.component}${session.info.context === 'application' ? ' in the app context' : ''}`
+          : (debugSession?.name ?? 'attached');
       this.setState({ kind: 'connected', detail: `${projectRoot.split(/[\\/]/).pop()} — ${scope}${basic}` });
       this.sessionEmitter.fire(session);
       // "✎ Design" on a component opens it straight in DESIGN mode.

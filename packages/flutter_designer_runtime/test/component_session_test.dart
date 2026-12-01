@@ -21,7 +21,9 @@ void main() {
 
     h.controller.component = 'TestCard';
     final Map<String, Object?> component = await h.registrar.call(DesignerMethods.getState);
-    expect(component['session'], <String, Object?>{'kind': 'component', 'component': 'TestCard'});
+    expect(component['session'], <String, Object?>{'kind': 'component', 'component': 'TestCard', 'context': 'isolated'});
+    h.controller.applicationContext = true;
+    expect((await h.registrar.call(DesignerMethods.getState))['session'], containsPair('context', 'application'));
   });
 
   test('errors are reported with the component, message and a trimmed stack', () {

@@ -15,6 +15,7 @@ import '../binding/project_symbols.dart';
 import '../edits/name_qualifier.dart';
 import '../edits/validation.dart';
 import '../engine_exception.dart';
+import '../project/entrypoint_generator.dart';
 import '../project/project_info.dart';
 import '../registry/analyzer_widget_discovery.dart';
 import '../registry/preview_annotation_provider.dart';
@@ -34,6 +35,7 @@ class ComponentHostRequest {
     this.scenario,
     this.arguments = const <String, String>{},
     this.constructor,
+    this.target = 'lib/main.dart',
   });
 
   /// Library declaring the component (absolute path).
@@ -42,7 +44,7 @@ class ComponentHostRequest {
   /// Widget class, or a `@Preview` function.
   final String name;
 
-  /// `auto`, or a [HostEnvironment] id.
+  /// `auto`, a [HostEnvironment] id, or [ComponentHostGenerator.appContext].
   final String environment;
 
   /// Scenario name (§24); null = the default one.
@@ -54,6 +56,9 @@ class ComponentHostRequest {
 
   /// Named constructor to use (default: the unnamed one).
   final String? constructor;
+
+  /// The app's entrypoint, whose `main()` runs in the Application Context.
+  final String target;
 }
 
 /// Generates `.dart_tool/flutter_designer/component_main.dart`: a debug-only
@@ -78,6 +83,10 @@ class ComponentHostGenerator {
   final HostEnvironments environments;
 
   static const String relativePath = '.dart_tool/flutter_designer/component_main.dart';
+
+  /// Application Context (§28): the app's own `main()` runs and the
+  /// component is shown as a page on top of the app's root Navigator.
+  static const String appContext = 'app';
 
   String get path => p.normalize(p.join(project.root, relativePath));
 
@@ -152,15 +161,36 @@ class ComponentHostGenerator {
     final StateApis apis = await stateApis(unit.session);
     final List<ComponentRequirement> requirements = component == null ? const <ComponentRequirement>[] : ComponentRequirements.of(unit.unit, component, apis);
     final String requested = request.environment == 'auto' ? (config.environments[request.name] ?? 'auto') : request.environment;
-    final HostEnvironment environment = requested == 'auto' ? environments.detect(library) : (environments.byId(requested) ?? (throw EngineException('unknownEnvironment', 'Unknown environment $requested (${environments.ids.join(', ')})')));
+    // The app's context when asked for, or — automatically — when the
+    // component reads dependencies from the tree that no configured
+    // wrapper provides (§31: try to work without configuration first).
+    String? appImport;
+    String reason;
+    if (requested == appContext) {
+      appImport = EntrypointGenerator.appImport(project, request.target);
+      reason = 'requested';
+    } else if (requested == 'auto' && requirements.isNotEmpty && config.wrappers.isEmpty && _exists(request.target)) {
+      appImport = EntrypointGenerator.appImport(project, request.target);
+      reason = 'The component reads ${requirements.map((ComponentRequirement r) => r.type).join(', ')} from the widget tree: '
+          "run it inside the app's own context (${request.target}).";
+    } else {
+      reason = requested == 'auto' ? 'design system used by the component' : 'requested';
+    }
+    final HostEnvironment environment = requested == 'auto' || requested == appContext
+        ? environments.detect(library)
+        : (environments.byId(requested) ??
+              (throw EngineException('unknownEnvironment', 'Unknown environment $requested (${<String>[...environments.ids, appContext].join(', ')})')));
 
     final Map<String, Object?> info = <String, Object?>{
       'component': request.name,
       'file': file,
       'library': libraryUri,
       'kind': previewFunction != null ? 'preview' : kind.name,
-      'environment': environment.id,
-      'environments': <String>['auto', ...environments.ids],
+      'environment': appImport != null ? appContext : environment.id,
+      'environments': <String>['auto', ...environments.ids, appContext],
+      'environmentReason': reason,
+      'context': appImport != null ? 'application' : 'isolated',
+      'page': environment.id,
       'scenario': scenario.name,
       'scenarios': <Object?>[for (final ComponentScenario s in scenarios) s.toJson()],
       'requirements': <Object?>[for (final ComponentRequirement r in requirements) r.toJson()],
@@ -187,6 +217,7 @@ class ComponentHostGenerator {
       wrappers: config.wrappers,
       previewWrapper: previewWrapper,
       designer: designer,
+      appImport: appImport == null ? null : (designer ? appImport : _fromLib(appImport)),
     );
     final String validated = render(false);
     final List<Diagnostic> errors = await workspace.withContent(_validationPath, validated, () async {
@@ -220,6 +251,7 @@ class ComponentHostGenerator {
     required List<HostWrapper> wrappers,
     required String? previewWrapper,
     required bool designer,
+    String? appImport,
   }) {
     final PrefixingQualifier names = PrefixingQualifier(LibraryFamilyResolver(project));
     String w(String n) => names.qualify(n, importId: LibraryFamilyResolver.widgets);
@@ -230,6 +262,9 @@ class ComponentHostGenerator {
     // Wrappers listed first end up outermost.
     for (final HostWrapper wrapper in wrappers.reversed) {
       component = wrapper.template.replaceAll(r'$child', component);
+    }
+    if (appImport != null) {
+      return _renderApplicationContext(name, relativeFile, component, environment, names, screen: screen, wrappers: wrappers, designer: designer, appImport: appImport);
     }
     final String root = environment.root(component, screen: screen, names: names);
     final String widget = w('Widget');
@@ -277,6 +312,74 @@ class DesignerComponentHost extends $stateless {
 }
 ''';
   }
+
+  /// Host that runs the app's own `main()` and shows the component as a
+  /// page over the app's root Navigator ([environment] gives the page's
+  /// scaffold only; the app provides theme, localizations, dependencies).
+  String _renderApplicationContext(
+    String name,
+    String relativeFile,
+    String component,
+    HostEnvironment environment,
+    PrefixingQualifier names, {
+    required bool screen,
+    required List<HostWrapper> wrappers,
+    required bool designer,
+    required String appImport,
+  }) {
+    final String page = environment.page(component, screen: screen, names: names);
+    final String widget = names.qualify('Widget', importId: LibraryFamilyResolver.widgets);
+    final String rootUri = Uri.directory(project.root).toString();
+    final String escapedName = name.replaceAll(r'$', r'\$');
+    final Set<String> plainImports = <String>{for (final HostWrapper wrapper in wrappers) ...wrapper.imports};
+    final String designerImports = designer
+        ? "import 'package:flutter_designer_runtime/flutter_designer_runtime.dart' as designer;\nimport 'palette_previews.dart' as previews;\n"
+        : '';
+    final String binding = designer
+        ? '''
+  designer.DesignerBinding.ensureInitialized(
+    projectRoots: const <String>['$rootUri'],
+    previews: previews.designerPreviews,
+    previewHost: previews.designerPreviewHost,
+    themeSnapshot: previews.designerThemeSnapshot,
+    component: '$escapedName',
+    componentPage: designerComponentPage,
+  );
+'''
+        : '';
+    return '''
+// GENERATED BY FLUTTER DESIGNER - DO NOT EDIT.
+//
+// Component Session host (Application Context): runs your app's own main()
+// — its initialization, dependencies, theme and navigator — and shows
+// $name ($relativeFile) as a page on top of the app's root Navigator.
+// Debug-only: it lives in .dart_tool and is never part of your app's builds.
+// ignore_for_file: type=lint, depend_on_referenced_packages, deprecated_member_use, unused_import
+
+$designerImports${"import '$appImport' as app;"}
+${names.imports.entries.map((MapEntry<String, String> e) => "import '${e.key}' as ${e.value};").join('\n')}
+${plainImports.map((String i) => "import '$i';").join('\n')}
+
+Future<void> main(List<String> args) async {
+$binding  final Function entry = app.main;
+  if (entry is Function(List<String>)) {
+    await entry(args);
+  } else {
+    await (entry as dynamic)();
+  }
+}
+
+/// The component as a page (rebuilt on every hot reload).
+$widget designerComponentPage() => $page;
+''';
+  }
+
+  bool _exists(String target) => File(p.join(project.root, target)).existsSync();
+
+  /// [appImport] as seen from the validation file in `lib/`.
+  String _fromLib(String appImport) => appImport.startsWith('package:')
+      ? appImport
+      : p.posix.relative(p.posix.normalize(p.posix.join('.dart_tool/flutter_designer', appImport)), from: 'lib');
 
   /// `@Preview` functions of the project whose body builds [component]
   /// (`return ClienteCard(...)` or `=> const ClienteCard(...)`): extra

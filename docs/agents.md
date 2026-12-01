@@ -34,7 +34,7 @@ dart run designer_code_engine mcp --project <raiz-do-app>
 | `component_host` | Prepara um componente para rodar isolado; diz que valores de design ou dependências faltam |
 | `bindings` | Valores em escopo que servem numa propriedade (State, widget, Provider, Bloc, Riverpod…) |
 | `event_actions` | Ações de estado para eventos (setState, `context.read`, `bloc.add`, `ref.read`…) |
-| `edit` | Aplica uma operação (setProperty, insertWidget, wrapWidget, bindProperty, setEventAction…) |
+| `edit` | Aplica uma operação (setProperty, insertWidget, wrapWidget, bindProperty, setEventAction, `addPreview` para gerar `@Preview` oficiais…) |
 | `select_widget` | Seleciona um widget no app e no VS Code, para mostrar ao usuário do que se trata |
 | `screenshot` | PNG renderizado pelo app (tela inteira ou um widget) |
 | `hot_reload` | Recarrega o app (o `edit` já recarrega sozinho) |

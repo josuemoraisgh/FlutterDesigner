@@ -1,6 +1,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { Disposable } from '../events';
+import type { RuntimeKind } from '../runtime/designerRuntime';
 import { DesignSession, locationToPath } from '../session/designSession';
 
 /** Where the snapshot lives, relative to the project root (read by the engine's MCP server). */
@@ -13,7 +14,7 @@ export interface SessionSnapshot {
   updatedAt: string;
   projectRoot: string;
   vmServiceUri?: string;
-  runtime?: 'designer' | 'inspector';
+  runtime?: RuntimeKind;
   mode?: string;
   selection?: {
     file: string;
@@ -60,7 +61,7 @@ export class SessionBridge implements Disposable {
   constructor(
     private readonly session: ObservableSession,
     private readonly sink: SnapshotSink,
-    private readonly info: { projectRoot: string; vmServiceUri: string; runtime: 'designer' | 'inspector' },
+    private readonly info: { projectRoot: string; vmServiceUri: string; runtime: RuntimeKind },
     private readonly dirtyFiles: () => string[] = () => [],
   ) {
     this.subscriptions.push(

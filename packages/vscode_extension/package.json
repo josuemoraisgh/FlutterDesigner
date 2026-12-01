@@ -2,7 +2,7 @@
   "name": "flutter-designer",
   "displayName": "Flutter Designer",
   "description": "Visual designer for Flutter that edits real Dart code and uses your running debug app as the design surface.",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "publisher": "flutter-designer",
   "engines": {
     "vscode": "^1.95.0"
@@ -66,6 +66,18 @@
           "id": "flutterDesigner.properties",
           "name": "Properties",
           "type": "webview"
+        },
+        {
+          "id": "flutterDesigner.inspector",
+          "name": "Inspector (DevTools)",
+          "type": "webview",
+          "visibility": "collapsed"
+        },
+        {
+          "id": "flutterDesigner.flutterSidebar",
+          "name": "Flutter Sidebar (devices & sessions)",
+          "type": "webview",
+          "visibility": "collapsed"
         }
       ]
     },
@@ -302,6 +314,22 @@
         "title": "Debug Component",
         "category": "Flutter Designer",
         "icon": "$(debug-alt)"
+      },
+      {
+        "command": "flutterDesigner.addComponentPreview",
+        "title": "Add @Preview for Component (official Widget Preview)",
+        "category": "Flutter Designer"
+      },
+      {
+        "command": "flutterDesigner.openWidgetPreview",
+        "title": "Open Widget Preview",
+        "category": "Flutter Designer",
+        "icon": "$(preview)"
+      },
+      {
+        "command": "flutterDesigner.runComponentInEnvironment",
+        "title": "Run Component in Environment… (isolated or inside the app)",
+        "category": "Flutter Designer"
       },
       {
         "command": "flutterDesigner.runComponentScenario",
@@ -579,6 +607,11 @@
           "default": true,
           "description": "When pubspec.yaml changes and its packages are not resolved yet, run `flutter pub get` automatically so the designer can analyze new dependencies (widgets, state management, BuildContext values) right away."
         },
+        "flutterDesigner.propertiesFollowCursor": {
+          "type": "boolean",
+          "default": true,
+          "description": "While no app is connected, the Properties panel and Widget Tree follow the editor cursor: the widget constructor around it can be edited with the designer's typed editors (no app needed)."
+        },
         "flutterDesigner.componentLens": {
           "type": "boolean",
           "default": true,
@@ -586,12 +619,13 @@
         },
         "flutterDesigner.componentEnvironment": {
           "type": "string",
-          "enum": ["auto", "material", "cupertino", "minimal"],
+          "enum": ["auto", "material", "cupertino", "minimal", "app"],
           "enumDescriptions": [
-            "Cupertino when the component's libraries use Cupertino and never Material; Material otherwise.",
+            "The app's own context when the component reads dependencies from the widget tree and no wrapper provides them; otherwise Cupertino when the component's libraries use Cupertino and never Material, else Material.",
             "MaterialApp + Scaffold (a screen is hosted without the extra Scaffold).",
             "CupertinoApp + CupertinoPageScaffold.",
-            "WidgetsApp only: directionality, media query, localizations, no design system."
+            "WidgetsApp only: directionality, media query, localizations, no design system.",
+            "Application Context: your app's own main() runs (initialization, dependencies, theme, router) and the component is shown as a page over its root Navigator."
           ],
           "default": "auto",
           "description": "Host environment of Component Sessions. A widget can override it with `environment:` in flutter_designer.yaml."
@@ -612,7 +646,9 @@
     "e2e": "tsc -p . && node out/test/e2e/mvpFlow.js",
     "package": "node scripts/package.mjs",
     "e2e:basic": "tsc -p . && node out/test/e2e/basicMode.js",
-    "e2e:component": "tsc -p . && node out/test/e2e/componentFlow.js"
+    "e2e:component": "tsc -p . && node out/test/e2e/componentFlow.js",
+    "e2e:tools": "tsc -p . && node out/test/e2e/officialToolsFlow.js",
+    "e2e:source": "tsc -p . && node out/test/e2e/sourceFlow.js"
   },
   "dependencies": {
     "ws": "^8.18.0"

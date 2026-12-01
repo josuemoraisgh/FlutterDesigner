@@ -16,8 +16,10 @@ Fontes: `packages/flutter_designer_runtime/lib/src/protocol.dart` e
 
 `handshake {protocolVersion, clientName, projectRoots: JSON}` →
 `{protocolVersion, runtimeVersion, flutterVersion, dartVersion, platform, capabilities[], projectRoots, mode, selection, session}`.
-`session = {kind: application|component, component?}`: uma *Component Session* hospeda um único
-componente (gerado por `componentHost`) em vez do app.
+`session = {kind: application|component, component?, context?: isolated|application}`: uma
+*Component Session* hospeda um único componente (gerado por `componentHost`) em vez do app; com
+`context: application`, o `main()` do app rodou e o componente é uma página sobre o Navigator dele
+(a árvore de design fica focada nessa página).
 Majors diferentes → erro `incompatibleProtocol` (a IDE mostra mensagem clara). Capabilities permitem
 feature-detection por versões futuras.
 
@@ -43,6 +45,7 @@ feature-detection por versões futuras.
 | `renderPreview` | `id` (definição da paleta), `maxSize?` | `{png\|null, …}` — renderização real, fora da tela, com tema/localização do app |
 | `setViewport` | `width?, height?, devicePixelRatio?, textScale?, brightness?: light\|dark` (vazio = janela real) | estado (com `viewport`) |
 | `getTheme` | — | `{theme: {useMaterial3, brightness, colorScheme{role: argb}, textTheme{role: {size, weight, family, height}}}\|null}` |
+| `setInspectorSync` | `announce: true\|false` | `{announce}` — anunciar a seleção do designer ao Flutter Inspector (`developer.inspect`); a IDE liga só enquanto mostra o Inspector, porque depuradores imprimem cada anúncio. O espelhamento silencioso (`InspectorSelection.currentElement`) e o sentido Inspector → designer ficam sempre ativos. Capability `inspectorSync`. |
 
 `TreeNode = {id, type, location:{file,line,column}, occurrence, label?, children}`.
 `NodeDetails` acrescenta `instances, widget, renderObject, size, constraints, rect, ancestors, childCount`.
@@ -53,7 +56,7 @@ feature-detection por versões futuras.
 |---|---|
 | `ready` | versões |
 | `modeChanged` | `{mode, reason}` (`ide`, `leaseExpired`) |
-| `selectionChanged` | `{reason: pointer\|keyboard\|ide\|reload, node, additional: NodeRef[]}` |
+| `selectionChanged` | `{reason: pointer\|keyboard\|ide\|reload\|inspector, node, additional: NodeRef[]}` (`inspector`: selecionado no Flutter Inspector; a seleção do designer também vira a do Inspector) |
 | `treeChanged` | `{fingerprint}` |
 | `dropRequested` | `{token, label, target: DropTargetRef}` |
 | `moveRequested` | `{node: NodeRef, target: DropTargetRef, withinStack?}` |
@@ -109,7 +112,7 @@ processadas em ordem. Erros: `error.data = {code, message, data?}`.
 | `eventActions` | `file, content?, target` | `{adapters, actions: [{id, label, group, code, arguments: [{name, type}]}]}` |
 | `projectInfo` | — | pubspec, assets, fontes, dependências |
 | `generateEntrypoint` | `target?` | `{path, relativePath, runtimeDependencyPresent}` |
-| `componentHost` | `file, name, environment?: auto\|material\|cupertino\|minimal, scenario?, arguments?: {param: expr}, constructor?` | `{ok, reason?: missingArguments\|invalidHost, component, kind, environment, environments, scenario, scenarios[], requirements[{type, via, package}], arguments{param: {value, source: generated\|designTimeData}}, missing[], problems[], path, relativePath, runtimeDependencyPresent, content?, previews?}` — gera e valida `.dart_tool/flutter_designer/component_main.dart` (nada é escrito se `ok` for falso) |
+| `componentHost` | `file, name, environment?: auto\|material\|cupertino\|minimal\|app, scenario?, arguments?: {param: expr}, constructor?, target?` (entrypoint do `app`, padrão `lib/main.dart`) | `{ok, reason?: missingArguments\|invalidHost, component, kind, environment, environments, environmentReason, context: isolated\|application, page, scenario, scenarios[], requirements[{type, via, package}], arguments{param: {value, source: generated\|designTimeData}}, missing[], problems[], path, relativePath, runtimeDependencyPresent, content?, previews?}` — gera e valida `.dart_tool/flutter_designer/component_main.dart` (nada é escrito se `ok` for falso) |
 | `components` | `query?, file?` | `{components: [{id, name, kind, package, category, file, line, supertypes, parameters[{name, type, required, named, default?}], required[], previewable, missing?, scenarios}]}` — índice de componentes do projeto e pacotes locais |
 | `filesChanged` | `files[]` | — |
 | `shutdown` | — | — |
@@ -135,6 +138,7 @@ processadas em ordem. Erros: `error.data = {code, message, data?}`.
 | `duplicateWidget` | `target` |
 | `wrapWidget` | `target, wrapper` (id) ou `target, template` (`@{Classe}(…, child: $child)`) |
 | `unwrapWidget` | `target` |
+| `addPreview` | `className, variations?: [light, dark, largeText, phone, tablet] (padrão light+dark), arguments?: {param: expr}, functionName?` — escreve uma função `@Preview` oficial (uma anotação por variação) com os valores de design da Component Session |
 
 Valores (`value`): `{kind:'literal', value}`, `{kind:'enum', value}`, `{kind:'preset', value, className?}`,
 `{kind:'color', argb}`, `{kind:'colorRef', className, member}`, `{kind:'edgeInsets', mode, left, top, right, bottom}`,

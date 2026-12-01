@@ -96,7 +96,8 @@ export class DesignLauncher {
     const engine = await this.preflight(root);
     if (!engine) return undefined;
     const environment = request.environment ?? vscode.workspace.getConfiguration('flutterDesigner').get<HostEnvironmentId>('componentEnvironment', 'auto');
-    let params: ComponentHostParams = { ...request, environment };
+    const target = vscode.workspace.getConfiguration('flutterDesigner').get<string>('target', 'lib/main.dart');
+    let params: ComponentHostParams = { target, ...request, environment };
     let host = await vscode.window.withProgress(
       { location: vscode.ProgressLocation.Window, title: `Flutter Designer: preparing ${request.name}…` },
       () => engine.componentHost(params),
@@ -116,9 +117,9 @@ export class DesignLauncher {
     }
     const requirements = describeRequirements(host.component, host.requirements);
     if (requirements) this.logger.info(requirements);
-    this.logger.info(`Component host: ${host.path} (${host.environment}, scenario ${host.scenario})`);
+    this.logger.info(`Component host: ${host.path} (${host.environment}: ${host.environmentReason}; scenario ${host.scenario})`);
     await this.launch(root, host.path, `${host.component} (component)`, {
-      flutterDesignerComponent: { name: host.component, file: host.file, mode, requirements: host.requirements },
+      flutterDesignerComponent: { name: host.component, file: host.file, mode, environment: host.environment, requirements: host.requirements },
     });
     if (mode === 'debug') void vscode.commands.executeCommand('workbench.view.debug');
     return host;

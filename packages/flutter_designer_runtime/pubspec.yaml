@@ -5,7 +5,7 @@ description: >-
   versioned protocol over the VM Service. Add it as a dev_dependency only:
   it is loaded exclusively by the generated designer entrypoint, so release
   builds never contain it.
-version: 0.2.0
+version: 0.3.0
 publish_to: none
 
 environment:

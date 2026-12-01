@@ -6,7 +6,8 @@
  */
 
 export type ComponentKind = 'component' | 'screen' | 'layout' | 'structural' | 'infrastructure' | 'advanced' | 'preview';
-export type HostEnvironmentId = 'auto' | 'material' | 'cupertino' | 'minimal';
+/** `app` = Application Context: the app's own main() runs and the component is pushed over its navigator. */
+export type HostEnvironmentId = 'auto' | 'material' | 'cupertino' | 'minimal' | 'app';
 /** What the user asked for: run it, design it, or debug it. */
 export type ComponentLaunchMode = 'preview' | 'design' | 'debug';
 
@@ -56,6 +57,8 @@ export interface ComponentHostParams {
   arguments?: Record<string, string>;
   /** Named constructor to use (engine param `constructor`). */
   constructorName?: string;
+  /** The app's entrypoint (Application Context). */
+  target?: string;
 }
 
 /** Engine `componentHost`: the generated `.dart_tool/flutter_designer/component_main.dart`. */
@@ -77,6 +80,12 @@ export interface ComponentHostResult {
   path: string;
   relativePath: string;
   runtimeDependencyPresent: boolean;
+  /** `application` when the component runs inside the app's own context. */
+  context: 'application' | 'isolated';
+  /** Why this environment (requested, or what the designer deduced). */
+  environmentReason: string;
+  /** Design system of the page around the component. */
+  page: Exclude<HostEnvironmentId, 'auto' | 'app'>;
   content?: string;
   previews?: { count: number; dropped: string[] };
 }

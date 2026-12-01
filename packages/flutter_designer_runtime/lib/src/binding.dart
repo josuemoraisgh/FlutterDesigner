@@ -2,8 +2,10 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
 
+import 'component/application_context.dart';
 import 'component/component_session.dart';
 import 'designer_controller.dart';
+import 'inspector/inspector_sync.dart';
 import 'preview_registry.dart';
 import 'overlay/design_surface.dart';
 import 'protocol.dart';
@@ -57,12 +59,16 @@ class DesignerBinding extends WidgetsFlutterBinding implements PointerPassthroug
   /// [component]: this run hosts one component in isolation (a Component
   /// Session) rather than the application; build errors are then shown as
   /// a readable panel and reported to the IDE.
+  /// [componentPage]: Application Context — the app's own `main()` runs and
+  /// this page is pushed on top of its root Navigator (see
+  /// [ApplicationContextHost]).
   static WidgetsBinding ensureInitialized({
     List<String> projectRoots = const <String>[],
     Map<String, Widget Function()> previews = const <String, Widget Function()>{},
     Widget Function(Widget child)? previewHost,
     Map<String, Object?> Function(BuildContext context)? themeSnapshot,
     String? component,
+    Widget Function()? componentPage,
   }) {
     if (!kDebugMode) return WidgetsFlutterBinding.ensureInitialized();
     try {
@@ -78,13 +84,15 @@ class DesignerBinding extends WidgetsFlutterBinding implements PointerPassthroug
       // No binding yet: install ours.
     }
     final DesignerBinding binding = DesignerBinding._(projectRoots, previews, previewHost, themeSnapshot);
-    if (component != null) binding._hostComponent(component);
+    if (component != null) binding._hostComponent(component, componentPage);
     return binding;
   }
 
-  void _hostComponent(String component) {
+  void _hostComponent(String component, Widget Function()? page) {
     controller.component = component;
+    controller.applicationContext = page != null;
     ComponentSession(component: component, events: controller.events).install();
+    if (page != null) ApplicationContextHost(component: component, page: page, controller: controller).start();
   }
 
   @override
@@ -100,6 +108,7 @@ class DesignerBinding extends WidgetsFlutterBinding implements PointerPassthroug
       pointerDispatcher: handlePointerEvent,
     ).registerAll(const DeveloperServiceExtensionRegistrar());
     controller.attachToScheduler(this);
+    InspectorSelectionSync(controller: controller).attach();
     const VmServiceEventSink().post(DesignerEvents.ready, <String, Object?>{
       'protocolVersion': DesignerProtocol.version,
       'runtimeVersion': DesignerProtocol.runtimeVersion,
